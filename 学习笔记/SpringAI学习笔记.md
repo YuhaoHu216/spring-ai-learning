@@ -842,3 +842,54 @@ public class MultiModelsController {
 }
 ```
 
+#### 实际
+
+MorePlatformAndModelController.java
+
+```java
+@RestController
+public class MorePlatformAndModelController {
+    HashMap<String, ChatModel> platforms = new HashMap<>();
+
+    public MorePlatformAndModelController(
+            DashScopeChatModel dashScopeChatModel,
+            DeepSeekChatModel deepSeekChatModel,
+            OllamaChatModel ollamaChatModel
+    ) {
+        platforms.put("dashscope", dashScopeChatModel);
+        platforms.put("deepseek", deepSeekChatModel);
+        platforms.put("ollama", ollamaChatModel);
+    }
+
+    @RequestMapping(value = "/chat",produces = "text/stream;charset=UTF-8")
+    public Flux<String> chat(String message,
+                             MorePlatformAndModelOptions options){
+        String platform = options.getPlatform();
+        ChatModel chatModel = platforms.get(platform);
+        ChatClient.Builder builder = ChatClient.builder(chatModel);
+
+        ChatClient chatClient = builder.defaultOptions(
+                ChatOptions.builder()
+                        .temperature(options.getTemperature())
+                        .model(options.getModel())
+                        .build()
+        ).build();
+
+        Flux<String> content = chatClient.prompt().user(message).stream().content();
+        return content;
+    }
+}
+
+```
+
+MorePlatformAndModelOptions.java
+
+```java
+@Data
+public class MorePlatformAndModelOptions {
+    private String platform;
+    private Double temperature;
+    private String model;
+}
+```
+
