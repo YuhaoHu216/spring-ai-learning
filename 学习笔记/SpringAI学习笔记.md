@@ -393,7 +393,7 @@ c. 封装响应数据
 </dependencies>
 ```
 
-2.配置
+2.配置(没有指定模型,默认有)
 
 ```yaml
 spring:
@@ -433,7 +433,7 @@ spring:
         // imageResponse.getResult().getOutput().getB64Json();
 
         /*
-        按文件流相应
+        按文件流相应(有问题,后面修改)
         InputStream in = url.openStream();
 
         response.setHeader("Content-Type", MediaType.IMAGE_PNG_VALUE);
