@@ -145,6 +145,23 @@ spring:
 
 ## options配置选项
 
+```java
+@Test
+    void testOptions(){
+        DeepSeekChatOptions options = DeepSeekChatOptions.builder()
+                .temperature(0.5)
+                .maxTokens(128)
+                .stop(Arrays.asList("，"))
+                .model("deepseek-chat")
+                .build();
+        Prompt prompt = new Prompt("写一首描述夏天的诗",options);
+        ChatResponse res = deepSeekChatModel.call(prompt);
+        System.out.println(res.getResult().getOutput().getText());
+    }
+```
+
+
+
 ### temperature
 
 0-2  浮点数值    
@@ -222,11 +239,13 @@ spring:
               - "最后最总结一下"  #这种AI惯用的模板词， 减少AI词汇， 让文章更拟人
 ```
 
-### 模型推理(设置模型)
+### 模型推理
 
 设置深度思考，  思考的内容有个专业名词叫：Chain of Thought (CoT)
 
 在deepseek中，  deepseek-reasoner模型是深度思考模型：
+
+我们可以用方法来获得思考内容和最终内容
 
 ```java
 @Test
@@ -250,7 +269,7 @@ spring:
 
     }
 
-
+	// 流式响应
     @Test
     public void deepSeekReasonerStreamExample(@Autowired DeepSeekChatModel deepSeekChatModel) {
         DeepSeekChatOptions options = DeepSeekChatOptions.builder()
@@ -271,15 +290,15 @@ spring:
             String content = assistantMessage.getText();
             System.out.print(content);
         });
-
-    }
 ```
 
-也可以在配置文件中配置
+也可以在配置文件中配置模型
 
 ```properties
 spring.ai.deepseek.chat.options.model= deepseek-reasoner
 ```
+
+
 
 ### 原理
 

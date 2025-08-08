@@ -9,3 +9,9 @@ spring:
         options:
           model: deepseek-chat
           temperature: 0.7
+          max-tokens: 128
+          stop:
+#            - "\n"    #只想一行
+#            - "。"    #只想一句话
+            - "政治"  #敏感词
+            - "最后最总结一下"  #这种AI惯用的模板词， 减少AI词汇， 让文章更拟人
