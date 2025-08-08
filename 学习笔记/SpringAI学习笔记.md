@@ -704,3 +704,141 @@ public class ChatClientTest {
 这种方式会在底层自动注入1个`ChatModel `， 如果你配置了多个模型依赖，  会无法注入。
 
 可以通过如下方式动态选择ChatModel：
+
+```java
+@SpringBootTest
+public class ChatClientTest {
+
+    @Test
+    public void testChatOptions(@Autowired
+                                    DeepSeekChatModel chatModel) {
+
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        String content = chatClient.prompt()
+                .user("Hello")
+                .call()
+                .content();
+        System.out.println(content);
+    }
+}
+
+```
+
+## 流式
+
+```java
+@Test
+    public void testChatStream() {
+        Flux<String> content = chatClient.prompt()
+                .user("Hello")
+                .stream()
+                .content();
+
+        // 阻塞输出
+        content.toIterable().forEach(System.out::println);
+    }
+```
+
+## 多个模型动态管理实战
+
+1.配置
+
+```properties
+# DeepSeek 配置
+spring.ai.deepseek.chat.api-key=你的APIKey
+spring.ai.deepseek.chat.options.model=deepseek-chat
+
+# Ollama 配置，模型暂定qwen3:4b已拉取到本地
+spring.ai.ollama.chat.base-url=http://localhost:11434
+spring.ai.ollama.chat.options.model=qwen3:4b
+```
+
+```xml
+<!-- DeepSeek -->
+ <dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-deepseek</artifactId>
+</dependency>
+<!-- Ollama -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+```
+
+2.定义配置类,3个ChatClient的bean
+
+```java
+
+@Configuration
+public class AiConfig {
+
+    @Bean
+    public ChatClient deepseekR1(DeepSeekChatProperties chatProperties) {
+
+        DeepSeekApi deepSeekApi = DeepSeekApi.builder()
+                .apiKey(System.getenv("DEEP_SEEK_KEY"))
+                .build();
+
+
+        DeepSeekChatModel deepSeekChatModel = DeepSeekChatModel.builder()
+                .deepSeekApi(deepSeekApi)
+                .defaultOptions(DeepSeekChatOptions.builder().model(DeepSeekApi.ChatModel.DEEPSEEK_REASONER).build())
+                .build();
+
+        return ChatClient.builder(deepSeekChatModel).build();
+    }
+
+    @Bean
+    public ChatClient deepseekV3() {
+
+        DeepSeekApi deepSeekApi = DeepSeekApi.builder()
+                .apiKey(System.getenv("DEEP_SEEK_KEY"))
+                .build();
+
+
+        DeepSeekChatModel deepSeekChatModel = DeepSeekChatModel.builder()
+                .deepSeekApi(deepSeekApi)
+                .defaultOptions(
+                        DeepSeekChatOptions.builder()
+                                .model(DeepSeekApi.ChatModel.DEEPSEEK_CHAT)
+                                .build()
+                )
+                .build();
+
+        return ChatClient.builder(deepSeekChatModel).build();
+    }
+
+    @Bean
+    public ChatClient ollama(@Autowired OllamaApi ollamaApi, @Autowired OllamaChatProperties options) {
+        OllamaChatModel ollamaChatModel = OllamaChatModel.builder()
+                .ollamaApi(ollamaApi)
+                .defaultOptions(OllamaOptions.builder().model(options.getModel()).build())
+                .build();
+
+        return ChatClient.builder(ollamaChatModel).build();
+    }
+
+}
+
+```
+
+请求:
+
+```java
+@RestController
+public class MultiModelsController {
+
+    @Autowired
+    private Map<String, ChatClient> chatClientMap;
+
+    @GetMapping("/chat")
+    String generation(@RequestParam String message,
+                      @RequestParam String model) {
+        ChatClient chatClient = chatClientMap.get(model);
+        String content = chatClient.prompt().user(message).call().content();
+        return content;
+    }
+}
+```
+
