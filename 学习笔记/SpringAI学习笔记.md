@@ -68,6 +68,8 @@ SpringAI提供了5种agent模式示例
 
 # 2.快速入门
 
+## 接入DeepSeek
+
 1.创建一个项目,引入基础依赖
 
 ```xml
@@ -109,6 +111,8 @@ SpringAI提供了5种agent模式示例
 
 3.配置
 
+api-key要去[官网](https://platform.deepseek.com/api_keys)获取,为正常运行还要往自己账户里充值余额
+
 ```yaml
 spring:
   ai:
@@ -143,7 +147,9 @@ spring:
     }
 ```
 
-## options配置选项
+### options配置选项
+
+可以在请求时添加选项,这些选项也可以在配置文件中添加
 
 ```java
 @Test
@@ -162,7 +168,7 @@ spring:
 
 
 
-### temperature
+#### temperature
 
 0-2  浮点数值    
 
@@ -209,7 +215,7 @@ spring.ai.deepseek.chat.options.temperature=0.8
 - 温度越高，输出越多变、富有惊喜但有风险；
 - 实战用法一般建议选 **0.5~0.8** 作为日常生产起点，需要根据业务不断测试调整。
 
-### maxTokens
+#### maxTokens
 
 默认低 token
 
@@ -219,7 +225,7 @@ spring.ai.deepseek.chat.options.temperature=0.8
 - 防止用户跑长对话导致无关内容或花费过多token费用。
 - 如果遇到生成内容经常被截断，可以适当配置更大maxTokens。
 
-### stop
+#### stop
 
 截断你不想输出的内容  比如：
 
@@ -239,7 +245,7 @@ spring:
               - "最后最总结一下"  #这种AI惯用的模板词， 减少AI词汇， 让文章更拟人
 ```
 
-### 模型推理
+#### 模型推理
 
 设置深度思考，  思考的内容有个专业名词叫：Chain of Thought (CoT)
 
@@ -300,7 +306,7 @@ spring.ai.deepseek.chat.options.model= deepseek-reasoner
 
 
 
-### 原理
+#### 原理
 
 1.当调用chatModel.call时
 
@@ -357,3 +363,189 @@ public ResponseEntity<ChatCompletion> chatCompletionEntity(ChatCompletionRequest
 ```
 
 c. 封装响应数据
+
+## 接入阿里百炼
+
+阿里自己的团队维护spring-ai-alibaba.   但是也必须依赖spring-ai 。如果需要接入阿里的百炼平台， 就必须用该组件
+
+1.申请api-key,在调用前，您需要[开通模型服务并获取API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，再[配置API Key到环境变量](https://help.aliyun.com/zh/model-studio/developer-reference/configure-api-key-through-environment-variables)。
+
+2.引入依赖
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>com.alibaba.cloud.ai</groupId>
+      <artifactId>spring-ai-alibaba-bom</artifactId>
+      <version>1.0.0.2</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>com.alibaba.cloud.ai</groupId>
+    <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>
+  </dependency>
+</dependencies>
+```
+
+2.配置
+
+```yaml
+spring:
+  ai:
+    dashscope:
+      api-key: ${AI_DASHSCOPE_API_KEY}
+```
+
+3.使用
+
+```java
+@Test
+    public void testQwen(@Autowired DashScopeChatModel dashScopeChatModel) {
+
+        String content = dashScopeChatModel.call("你好你是谁");
+        System.out.println(content);
+    }
+```
+
+文生图
+
+```java
+ @Test
+    public void text2Img(
+           @Autowired DashScopeImageModel imageModel) {
+        DashScopeImageOptions imageOptions = DashScopeImageOptions.builder()
+                .withModel("wanx2.1-t2i-turbo").build();
+
+        ImageResponse imageResponse = imageModel.call(
+                new ImagePrompt("程序员徐庶", imageOptions));
+        String imageUrl = imageResponse.getResult().getOutput().getUrl();
+
+        // 图片url
+        System.out.println(imageUrl);
+
+        // 图片base64
+        // imageResponse.getResult().getOutput().getB64Json();
+
+        /*
+        按文件流相应
+        InputStream in = url.openStream();
+
+        response.setHeader("Content-Type", MediaType.IMAGE_PNG_VALUE);
+        response.getOutputStream().write(in.readAllBytes());
+        response.getOutputStream().flush();*/
+    }
+```
+
+文生语音
+
+```java
+ // https://bailian.console.aliyun.com/?spm=5176.29619931.J__Z58Z6CX7MY__Ll8p1ZOR.1.74cd59fcXOTaDL&tab=doc#/doc/?type=model&url=https%3A%2F%2Fhelp.aliyun.com%2Fdocument_detail%2F2842586.html&renderType=iframe
+    @Test
+    public void testText2Audio(@Autowired DashScopeSpeechSynthesisModel speechSynthesisModel) throws IOException {
+        DashScopeSpeechSynthesisOptions options = DashScopeSpeechSynthesisOptions.builder()
+                //.voice()   // 人声
+                //.speed()    // 语速
+                //.model()    // 模型
+                //.responseFormat(DashScopeSpeechSynthesisApi.ResponseFormat.MP3)
+                .build();
+
+        SpeechSynthesisResponse response = speechSynthesisModel.call(
+                new SpeechSynthesisPrompt("大家好， 我是人帅活好的徐庶。",options)
+        );
+
+        File file = new File( System.getProperty("user.dir") + "/output.mp3");
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            ByteBuffer byteBuffer = response.getResult().getOutput().getAudio();
+            fos.write(byteBuffer.array());
+        }
+        catch (IOException e) {
+            throw new IOException(e.getMessage());
+        }
+    }
+```
+
+语音翻译
+
+```java
+   private static final String AUDIO_RESOURCES_URL = "https://dashscope.oss-cn-beijing.aliyuncs.com/samples/audio/paraformer/hello_world_female2.wav";
+
+
+@Test
+    public void testAudio2Text(
+            @Autowired
+            DashScopeAudioTranscriptionModel transcriptionModel
+    ) throws MalformedURLException {
+        DashScopeAudioTranscriptionOptions transcriptionOptions = DashScopeAudioTranscriptionOptions.builder()
+                //.withModel()   模型
+                .build();
+        AudioTranscriptionPrompt prompt = new AudioTranscriptionPrompt(
+                new UrlResource(AUDIO_RESOURCES_URL),
+                transcriptionOptions
+        );
+        AudioTranscriptionResponse response = transcriptionModel.call(
+                prompt
+        );
+
+        System.out.println(response.getResult().getOutput());
+
+    }
+```
+
+多模态
+
+```java
+@Test
+    public void testMultimodal(@Autowired DashScopeChatModel dashScopeChatModel
+    ) throws MalformedURLException {
+        // flac、mp3、mp4、mpeg、mpga、m4a、ogg、wav 或 webm。
+        var audioFile = new ClassPathResource("/files/xushu.png");
+
+        Media media = new Media(MimeTypeUtils.IMAGE_JPEG, audioFile);
+        DashScopeChatOptions options = DashScopeChatOptions.builder()
+                .withMultiModel(true)
+                .withModel("qwen-vl-max-latest").build();
+
+        Prompt  prompt= Prompt.builder().chatOptions(options)
+                .messages(UserMessage.builder().media(media)
+                        .text("识别图片").build())
+                .build();
+        ChatResponse response = dashScopeChatModel.call(prompt);
+
+        System.out.println(response.getResult().getOutput().getText());
+    }
+```
+
+文生视频
+
+```xml
+<dependency>
+    <groupId>com.alibaba</groupId>
+    <artifactId>dashscope-sdk-java</artifactId>
+    <!-- 请将 'the-latest-version' 替换为最新版本号：https://mvnrepository.com/artifact/com.alibaba/dashscope-sdk-java -->
+    <version>the-latest-version</version>
+</dependency>
+```
+
+```java
+@Test
+    public void text2Video() throws ApiException, NoApiKeyException, InputRequiredException {
+        VideoSynthesis vs = new VideoSynthesis();
+        VideoSynthesisParam param =
+                VideoSynthesisParam.builder()
+                        .model("wanx2.1-t2v-turbo")
+                        .prompt("一只小猫在月光下奔跑")
+                        .size("1280*720")
+                        .apiKey(System.getenv("ALI_AI_KEY"))
+                        .build();
+        System.out.println("please wait...");
+        VideoSynthesisResult result = vs.call(param);
+        System.out.println(result.getOutput().getVideoUrl());
+    }
+```
+
