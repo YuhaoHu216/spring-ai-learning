@@ -402,7 +402,7 @@ spring:
       api-key: ${AI_DASHSCOPE_API_KEY}
 ```
 
-3.使用
+3.使用([官方文档](https://bailian.console.aliyun.com/?spm=5176.29619931.J__Z58Z6CX7MY__Ll8p1ZOR.1.74cd59fcXOTaDL&tab=doc#/doc))
 
 ```java
 @Test
@@ -420,6 +420,8 @@ spring:
     public void text2Img(
            @Autowired DashScopeImageModel imageModel) {
         DashScopeImageOptions imageOptions = DashScopeImageOptions.builder()
+//              .withHeight(512)
+//              .withWidth(512)
                 .withModel("wanx2.1-t2i-turbo").build();
 
         ImageResponse imageResponse = imageModel.call(
@@ -442,10 +444,10 @@ spring:
     }
 ```
 
-文生语音
+文生语音([官网查看更多配置]( https://bailian.console.aliyun.com/?spm=5176.29619931.J__Z58Z6CX7MY__Ll8p1ZOR.1.74cd59fcXOTaDL&tab=doc#/doc/?type=model&url=https%3A%2F%2Fhelp.aliyun.com%2Fdocument_detail%2F2842586.html&renderType=iframe))
 
 ```java
- // https://bailian.console.aliyun.com/?spm=5176.29619931.J__Z58Z6CX7MY__Ll8p1ZOR.1.74cd59fcXOTaDL&tab=doc#/doc/?type=model&url=https%3A%2F%2Fhelp.aliyun.com%2Fdocument_detail%2F2842586.html&renderType=iframe
+ 
     @Test
     public void testText2Audio(@Autowired DashScopeSpeechSynthesisModel speechSynthesisModel) throws IOException {
         DashScopeSpeechSynthesisOptions options = DashScopeSpeechSynthesisOptions.builder()
