@@ -7,6 +7,12 @@ import com.alibaba.cloud.ai.dashscope.audio.synthesis.SpeechSynthesisResponse;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.dashscope.image.DashScopeImageModel;
 import com.alibaba.cloud.ai.dashscope.image.DashScopeImageOptions;
+import com.alibaba.dashscope.aigc.videosynthesis.VideoSynthesis;
+import com.alibaba.dashscope.aigc.videosynthesis.VideoSynthesisParam;
+import com.alibaba.dashscope.aigc.videosynthesis.VideoSynthesisResult;
+import com.alibaba.dashscope.exception.ApiException;
+import com.alibaba.dashscope.exception.InputRequiredException;
+import com.alibaba.dashscope.exception.NoApiKeyException;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.image.ImagePrompt;
 import org.springframework.ai.image.ImageResponse;
@@ -80,5 +86,21 @@ public class ALITests {
         catch (IOException e) {
             throw new IOException(e.getMessage());
         }
+    }
+
+    // 文生视频
+    @Test
+    public void text2Video() throws ApiException, NoApiKeyException, InputRequiredException {
+        VideoSynthesis vs = new VideoSynthesis();
+        VideoSynthesisParam param =
+                VideoSynthesisParam.builder()
+                        .model("wanx2.1-t2v-turbo")
+                        .prompt("小狗野餐")
+                        .size("1280*720")
+                        .apiKey("sk-0e0722dfff9e47e99970a8242323af80")
+                        .build();
+        System.out.println("please wait...");
+        VideoSynthesisResult result = vs.call(param);
+        System.out.println(result.getOutput().getVideoUrl());
     }
 }
