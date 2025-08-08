@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: spring-ai-study
+
+  ai:
+    deepseek:
+      api-key: sk-1f9866c0333a477f97677faffd09ba47
+      chat:
+        options:
+          model: deepseek-chat
+          temperature: 0.7
