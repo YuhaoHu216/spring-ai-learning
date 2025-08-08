@@ -523,13 +523,12 @@ spring:
     }
 ```
 
-文生视频
+文生视频(请将 'the-latest-version' 替换为最新版本号：https://mvnrepository.com/artifact/com.alibaba/dashscope-sdk-java)
 
 ```xml
 <dependency>
     <groupId>com.alibaba</groupId>
     <artifactId>dashscope-sdk-java</artifactId>
-    <!-- 请将 'the-latest-version' 替换为最新版本号：https://mvnrepository.com/artifact/com.alibaba/dashscope-sdk-java -->
     <version>the-latest-version</version>
 </dependency>
 ```
@@ -551,3 +550,157 @@ spring:
     }
 ```
 
+## 接入ollama
+
+ollama是大语言模型的运行环境  ，  支持将开源的大语言模型以离线的方式部署到本地，进行私有化部署。  这也是企业中常用的方案，  因为本地化部署能保证企业级的数据安全， 降低企业使用成本。
+
+### 安装
+
+1. https://ollama.com/download
+
+2. 点击下载， 一直下一步即可非常简单(安装要在命令行输入指令才能指定位置)
+
+3. 安装完后运行cmd --> ollama list  查看已安装的大模型（开始肯定什么都没有）
+4. 拉取模型 `ollama run qwen3:4b` (可在ollama官网看到命令)
+
+### 基于SpringAI使用
+
+1.添加依赖 
+
+```xml
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+```
+
+2.配置
+
+```properties
+spring.ai.ollama.base-url= http://localhost:11434
+spring.ai.ollama.chat.model= qwen3:4b
+```
+
+3.测试
+
+```java
+ @Test
+    public void testChat(@Autowired OllamaChatModel ollamaChatModel) {
+
+        String text = ollamaChatModel.call("你是谁");
+        System.out.println(text);
+    }
+```
+
+### 关闭thinking
+
+有些大模型自带思考要关闭的话就要修改(有bug还不行)
+
+```java
+String text = ollamaChatModel.call("你是谁/no_think");
+        System.out.println(text);
+```
+
+但是依然有<think>标签,可以让前端处理
+
+ollama 0.9.0支持关闭think,在命令行输入
+
+```shell
+/set nothink
+```
+
+
+
+但是在spring1.0[关于ollama关闭思考](https://ollama.com/blog/thinking
+)
+
+### 流式输出
+
+stream + tools  springai 1.0  会出现空指针问题
+
+```java
+ @Test
+    public void testStream(@Autowired OllamaChatModel chatModel) {
+
+        Flux<String> stream = chatModel.stream("你是谁/no_think");
+        // 阻塞输出
+        stream.toIterable().forEach(System.out::println);
+    }
+```
+
+llama  0.8.0之前的版本不支持  stream+ollama 
+
+https://ollama.com/blog/streaming-tool  0.8.0+支持stream+ollama .  但是和springai1.0有兼容问题：https://github.com/spring-projects/spring-ai/issues/3369
+
+### 多模态(用户可上传文件供AI识别)
+
+目前ollama支持的多模态模型：  
+
+[Meta Llama 4](https://ollama.com/library/llama4)
+
+[Google Gemma 3](https://ollama.com/library/gemma3)
+
+[Qwen 2.5 VL](https://ollama.com/library/qwen2.5vl)
+
+[Mistral Small 3.1](https://ollama.com/library/mistral-small3.1)
+
+and more [vision models](https://ollama.com/search?c=vision).
+
+```java
+/**
+     * 多模态  图像识别，  采用的gemma3:4b
+     * @param ollamaChatModel
+     */
+    @Test
+    public void testMultimodality(@Autowired OllamaChatModel ollamaChatModel) {
+        var imageResource = new ClassPathResource("泉此方.jpg");
+//        System.out.println(imageResource.getPath());
+
+        OllamaOptions ollamaOptions = OllamaOptions.builder()
+                .model("gemma3:4b")
+                .build();
+
+        Media media = new Media(MimeTypeUtils.IMAGE_PNG, imageResource);
+
+
+        ChatResponse response = ollamaChatModel.call(
+                new Prompt(
+                        UserMessage.builder().media(media)
+                                .text("识别图片").build(),
+                        ollamaOptions
+                )
+        );
+
+        System.out.println(response.getResult().getOutput().getText());
+    }
+```
+
+# 3.ChatClient
+
+ChatClient 基于ChatModel进行了封装提供了通用的 API，它适用所有的大模型， 使用ChatClient可以让你面向SpringAi通用的api 而无需面向为每一种不同的模型的api来进行编程，   虽然您仍然可以使用 ChatModel 来实现某些模型更加个性化的操作（ChatModel更偏向于底层），但 ChatClient 提供了灵活、更全面的方法来构建您的客户端选项以与模型进行交互： 比如系统提示词、格式式化响应、聊天记忆 、tools 都更加易用和优雅，所以除非ChatClient无法实现，否则我们**优先考虑用ChatClient**。
+
+所以我们后续基于ChatClient来进行学习应用。   基于ChatModel来学习源码，因为ChatClient底层依然还是ChatModel的封装。
+
+## 基本使用
+
+- **必须通过ChatClient.Builder 来进行构造**
+
+```java
+ @SpringBootTest
+public class ChatClientTest {
+    @Test
+    public void testChatClient(ChatClient.Builder builder) {
+
+        ChatClient chatClient =builder.build();
+        String content = chatClient.prompt()
+                .user("Hello")
+                .call()
+                .content();
+        System.out.println(content);
+    }
+}
+```
+
+这种方式会在底层自动注入1个`ChatModel `， 如果你配置了多个模型依赖，  会无法注入。
+
+可以通过如下方式动态选择ChatModel：
