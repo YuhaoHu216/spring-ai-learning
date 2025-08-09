@@ -1388,3 +1388,31 @@ public class ChatMemoryAutoConfiguration {
     }
 ```
 
+## 配置聊天记录最大存储数量
+
+你要知道， 我们把聊天记录发给大模型， 都是算token计数的。
+
+大模型的token是有上限了，  如果你发送过多聊天记录，可能就会导致token过长。
+
+并且更多的token也意味更多的费用， 更久的解析时间.  所以不建议太长
+
+（DEFAULT_MAX_MESSAGES默认20即10次对话）
+
+  一旦超出DEFAULT_MAX_MESSAGES只会存最后面N条（可以理解为先进先出），参考`MessageWindowChatMemory`源码
+
+自行配置(测试环境)
+
+```java
+ @TestConfiguration
+    static class Config{
+
+        @Bean
+        ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository){
+            return MessageWindowChatMemory
+                    .builder()
+                    .maxMessages(30)
+                    .chatMemoryRepository(chatMemoryRepository).build();
+        }
+    }
+```
+
