@@ -50,6 +50,42 @@ public class ChatMemoryTest {
         }
     }
 
+    @Test
+    void testMemorySplit(@Autowired DeepSeekChatModel deepSeekChatModel,
+                         @Autowired ChatMemory chatMemory){
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(
+                        PromptChatMemoryAdvisor.builder(chatMemory).build(),
+                        new SimpleLoggerAdvisor()
+                )
+                .build();
+
+        String content = chatClient.prompt()
+                .user("我叫张三 ？")
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
+                .call()
+                .content();
+        System.out.println(content);
+        System.out.println("--------------------------------------------------------------------------");
+
+        content = chatClient.prompt()
+                .user("我叫什么 ？")
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
+                .call()
+                .content();
+        System.out.println(content);
+
+
+        System.out.println("--------------------------------------------------------------------------");
+
+        content = chatClient.prompt()
+                .user("我叫什么 ？")
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"2"))
+                .call()
+                .content();
+        System.out.println(content);
+    }
+
 }
 
 
