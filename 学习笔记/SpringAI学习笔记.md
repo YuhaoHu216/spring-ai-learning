@@ -1465,6 +1465,8 @@ public class ChatMemoryAutoConfiguration {
 
 springAi内置提供了以下几种方式（例如 Cassandra、JDBC 或 Neo4j）
 
+### JDBC存储
+
 1.添加依赖
 
 ```xml
@@ -1569,3 +1571,112 @@ CREATE TABLE IF NOT EXISTS SPRING_AI_CHAT_MEMORY (
     }
 ```
 
+### Redis存储
+
+如果你想用redis ， 你需要自己实现ChatMemoryRepository接口（自己实现增、删、查）
+
+但是alibaba-ai有现成的实现：（还包括ES）
+
+https://github.com/alibaba/spring-ai-alibaba/tree/main/community/memories
+
+1.引入依赖(因时效性具体还得要去github上查看)
+
+```xml
+<properties>
+    <jedis.version>5.2.0</jedis.version>
+</properties>
+
+<dependency>
+    <groupId>com.alibaba.cloud.ai</groupId>
+    <artifactId>spring-ai-alibaba-starter-memory-redis</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>com.alibaba.cloud.ai</groupId>
+    <artifactId>spring-ai-alibaba-autoconfigure-memory</artifactId>
+</dependency>
+
+
+    <dependency>
+        <groupId>redis.clients</groupId>
+        <artifactId>jedis</artifactId>
+        <version>${jedis.version}</version>
+    </dependency>
+```
+
+2.配置
+
+```yaml
+ 
+spring:
+  ai:
+    memory:
+      redis:
+        host: localhost
+        port: 6379
+        timeout:  5000
+        password:
+```
+
+3.配置类
+
+```java
+
+@Configuration
+public class RedisMemoryConfig {
+
+    @Value("${spring.ai.memory.redis.host}")
+    private String redisHost;
+    @Value("${spring.ai.memory.redis.port}")
+    private int redisPort;
+    @Value("${spring.ai.memory.redis.password}")
+    private String redisPassword;
+    @Value("${spring.ai.memory.redis.timeout}")
+    private int redisTimeout;
+
+    @Bean
+    public RedisChatMemoryRepository redisChatMemoryRepository() {
+        return RedisChatMemoryRepository._builder_()
+                .host(redisHost)
+                .port(redisPort)
+                // 若没有设置密码则注释该项
+//           .password(redisPassword)
+                .timeout(redisTimeout)
+                .build();
+    }
+    // 切换为参数切换为RedisChatMemoryRepository
+    @Bean
+        ChatMemory chatMemory(RedisChatMemoryRepository chatMemoryRepository){
+            return MessageWindowChatMemory
+                    .builder()
+                    .maxMessages(30)
+                    .chatMemoryRepository(chatMemoryRepository).build();
+        }
+}
+```
+
+### **多层次记忆架构** **痛点**
+
+记忆多=聪明， 记忆多会触发token上限
+
+要知道， 无论你用什么存储对话以及， 也只能保证服务端的存储性能。  
+
+但是一旦聊天记录多了依然会超过token上限， 但是有时候我们依然希望存储更多的聊天记录，这样才能保证整个对话更像“人”。    
+
+**多层次记忆架构（模仿人类）**
+
+- - **近期记忆**：保留在上下文窗口中的最近几轮对话，每轮对话完成后立即存储（可通过ChatMemory）；   10 条
+  - **中期记忆**：通过RAG检索的相关历史对话(每轮对话完成后，异步将对话内容转换为向量并存入向量数据库）    5条
+  - **长期记忆**：关键信息的固化总结 
+
+- - - **方式一：定时批处理**
+
+- - - - 通过定时任务（如每天或每周）对积累的对话进行总结和提炼
+      - 提取关键信息、用户偏好、重要事实等 
+      - 批处理方式降低计算成本，适合大规模处理 
+
+- - - **方式二：关键点实时处理**
+
+- - - - 在对话中识别出关键信息点时立即提取并存储
+      - 例如，当用户明确表达偏好、提供个人信息或设置持久性指令时 
+      - 采用"写入触发器"机制，在特定条件下自动更新长期记忆 

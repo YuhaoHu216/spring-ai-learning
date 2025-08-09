@@ -1,9 +1,7 @@
 package com.hyh;
 
 
-import com.alibaba.dashscope.common.Message;
-import com.hyh.advisor.ReReadingAdvisor;
-import org.junit.jupiter.api.BeforeEach;
+import com.alibaba.cloud.ai.memory.redis.RedisChatMemoryRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
@@ -14,12 +12,13 @@ import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
 @SpringBootTest
-public class ChatMemoryTest {
+public class ChatMemoryTestS {
 
     // 用advisor实现记忆分隔
     @Test
@@ -89,7 +88,11 @@ public class ChatMemoryTest {
         System.out.println(content);
     }
 
-    // 记忆存在数据库里
+    /**
+     * 记忆存在mysql数据
+     * @param deepSeekChatModel
+     * @param chatMemory
+     */
     @Test
     void testMemoryDB(@Autowired DeepSeekChatModel deepSeekChatModel,
                       @Autowired ChatMemory chatMemory){
@@ -117,6 +120,7 @@ public class ChatMemoryTest {
                 .content();
         System.out.println(content);
     }
+
 
 }
 
