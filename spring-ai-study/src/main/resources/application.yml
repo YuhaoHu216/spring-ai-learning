@@ -1,7 +1,11 @@
 spring:
   application:
     name: spring-ai-study
-
+  datasource:
+    username: root
+    password: 111111
+    url: jdbc:mysql://localhost:3306/springai?characterEncoding=utf8&useSSL=false&serverTimezone=UTC&
+    driver-class-name: com.mysql.jdbc.Driver
   ai:
     deepseek:
       api-key: sk-1f9866c0333a477f97677faffd09ba47
@@ -15,6 +19,13 @@ spring:
 #            - "。"    #只想一句话
             - "政治"  #敏感词
             - "最后最总结一下"  #这种AI惯用的模板词， 减少AI词汇， 让文章更拟人
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+            schema: classpath:db/schema.sql
+
 
     dashscope:
       api-key: sk-0e0722dfff9e47e99970a8242323af80
@@ -35,3 +46,4 @@ logging:
             client:
               advisor:
                     DEBUG
+

@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Bean;
 @SpringBootTest
 public class ChatMemoryTest {
 
+    // 用advisor实现记忆分隔
     @Test
     void testChatMemory(@Autowired DeepSeekChatModel deepSeekChatModel,
                         @Autowired ChatMemory chatMemory){
@@ -38,6 +39,7 @@ public class ChatMemoryTest {
         System.out.println( content);
     }
 
+    // 配置类
     @TestConfiguration
     static class Config{
 
@@ -50,6 +52,7 @@ public class ChatMemoryTest {
         }
     }
 
+    // 隔离ai不同用户记忆
     @Test
     void testMemorySplit(@Autowired DeepSeekChatModel deepSeekChatModel,
                          @Autowired ChatMemory chatMemory){
@@ -81,6 +84,35 @@ public class ChatMemoryTest {
         content = chatClient.prompt()
                 .user("我叫什么 ？")
                 .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"2"))
+                .call()
+                .content();
+        System.out.println(content);
+    }
+
+    // 记忆存在数据库里
+    @Test
+    void testMemoryDB(@Autowired DeepSeekChatModel deepSeekChatModel,
+                      @Autowired ChatMemory chatMemory){
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(
+                        PromptChatMemoryAdvisor.builder(chatMemory).build(),
+                        new SimpleLoggerAdvisor()
+                )
+                .build();
+
+        String content = chatClient.prompt()
+                .user("你好，我叫李四")
+                .advisors()
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
+                .call()
+                .content();
+        System.out.println(content);
+        System.out.println("--------------------------------------------------------------------------");
+
+        content = chatClient.prompt()
+                .user("我叫什么 ？")
+                .advisors()
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
                 .call()
                 .content();
         System.out.println(content);

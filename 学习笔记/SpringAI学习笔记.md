@@ -1458,3 +1458,114 @@ public class ChatMemoryAutoConfiguration {
 
 ## 数据库存储记忆
 
+默认情况， 对话内容会存在jvm内存会导致：
+
+1. 一直存最终会撑爆JVM导致OOM。
+2. 重启就丢了， 如果已想存储到第三方存储进行持久化
+
+springAi内置提供了以下几种方式（例如 Cassandra、JDBC 或 Neo4j）
+
+1.添加依赖
+
+```xml
+
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-chat-memory-repository-jdbc</artifactId>
+        </dependency>
+
+        <!--jdbc-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+
+
+        <!--mysql驱动-->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+```
+
+2.配置
+
+```properties
+spring.ai.chat.memory.repository.jdbc.initialize-schema=always
+spring.ai.chat.memory.repository.jdbc.schema=classpath:db/schema-mysql.sql
+```
+
+```yaml
+spring:
+  datasource:
+    username: root
+    password: 111111
+    url: jdbc:mysql://localhost:3306/springai?characterEncoding=utf8&useSSL=false&serverTimezone=UTC&
+    driver-class-name: com.mysql.cj.jdbc.Driver
+```
+
+3.配置类
+
+```java
+@Configuration
+public class ChatMemoryConfig {
+
+
+    @Bean
+    ChatMemory chatMemory(JdbcChatMemoryRepository chatMemoryRepository) {
+        return MessageWindowChatMemory
+        .builder()
+        .maxMessages(1)
+        .chatMemoryRepository(chatMemoryRepository).build();
+    }
+
+}
+
+```
+
+4.resources/db/schema-mysql.sql
+
+```sql
+CREATE TABLE IF NOT EXISTS SPRING_AI_CHAT_MEMORY (
+    `conversation_id` VARCHAR(36) NOT NULL,
+    `content` TEXT NOT NULL,
+    `type` VARCHAR(10) NOT NULL,
+    `timestamp` TIMESTAMP NOT NULL,
+
+    INDEX `SPRING_AI_CHAT_MEMORY_CONVERSATION_ID_TIMESTAMP_IDX` (`conversation_id`, `timestamp`)
+    );
+```
+
+5.测试
+
+```java
+@Test
+    void testMemoryDB(@Autowired DeepSeekChatModel deepSeekChatModel,
+                      @Autowired ChatMemory chatMemory){
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(
+                        PromptChatMemoryAdvisor.builder(chatMemory).build(),
+                        new SimpleLoggerAdvisor()
+                )
+                .build();
+
+        String content = chatClient.prompt()
+                .user("你好，我叫李四")
+                .advisors()
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
+                .call()
+                .content();
+        System.out.println(content);
+        System.out.println("--------------------------------------------------------------------------");
+
+        content = chatClient.prompt()
+                .user("我叫什么 ？")
+                .advisors()
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,"1"))
+                .call()
+                .content();
+        System.out.println(content);
+    }
+```
+
