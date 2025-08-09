@@ -1200,31 +1200,17 @@ Spring AI 利用面向切面的思想提供 Advisors API ， 它提供了灵活�
 1.设置defaultAdvisors
 
 ```java
-
-@SpringBootTest
-public class AdvisorTest {
-
-    ChatClient chatClient;
-    @BeforeEach
-    public  void init(@Autowired
-                      DeepSeekChatModel chatModel) {
-        chatClient = ChatClient
-                .builder(chatModel)
-                .defaultAdvisors(
-                        new SimpleLoggerAdvisor()
-                )
+@Test
+    public void testAdvisor(@Autowired DeepSeekChatModel deepSeekChatModel) {
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(new SimpleLoggerAdvisor())
                 .build();
-    }
-    @Test
-    public void testChatOptions() {
         String content = chatClient.prompt()
                 .user("Hello")
                 .call()
                 .content();
         System.out.println(content);
     }
-}
-
 ```
 
 2.设置日志级别
@@ -1237,6 +1223,19 @@ logging.level.org.springframework.ai.chat.client.advisor=DEBUG
 request:  请求的日志信息
 
 response: 响应的信息
+
+## 敏感词拦截
+
+定义ChatClient时可以添加多个advisor,其中SafeGuarAdvisor就是来拦截敏感词的
+
+```java
+ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(new SimpleLoggerAdvisor(),
+                        new SafeGuardAdvisor(List.of("你好")))
+                .build();
+```
+
+
 
 ### 自定义拦截
 
