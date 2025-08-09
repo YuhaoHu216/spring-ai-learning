@@ -1249,11 +1249,6 @@ ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
 可以基于BaseAdvisor来实现自定义Advisor， 他实现了重复的代码 提供 模板方法让我们可以专注自己业务编写即可。
 
 ```java
-
-/**
- * 公众号：程序员徐庶
- */
-
 public class ReReadingAdvisor implements BaseAdvisor {
 
 	private static final String DEFAULT_USER_TEXT_ADVISE = """
@@ -1330,4 +1325,66 @@ public class AdvisorTest {
 注意:
 
 advisor只有结合ChatClient才能用！   是SpringAi上层提供的。  模型底层并没有这个东西
+
+# 6.对话记忆
+
+大型语言模型 (LLM) 是无状态的，这意味着它们不会保留先前交互的信息。
+
+那我们平常跟一些大模型聊天是怎么记住我们对话的呢？实际上，每次对话都需要将之前的对话消息内置发送给大模型，这种方式称为多轮对话。
+
+SpringAi提供了一个`ChatMemory`的组件用于存储聊天记录，允许您使用 LLM 跨多个交互存储和检索信息。并且可以为不同用户的多个交互之间维护上下文或状态。
+
+可以在每次对话的时候把当前聊天信息和模型的响应存储到ChatMemory， 然后下一次对话把聊天记录取出来再发给大模型。  
+
+但是还是太麻烦了,用我们之前的Advisor对话拦截可以不用手动维护,并且SpringAI已经提供了ChatMemoryAutoConfiguratioin自动配置类
+
+```java
+@AutoConfiguration
+@ConditionalOnClass({ ChatMemory.class, ChatMemoryRepository.class })
+public class ChatMemoryAutoConfiguration {
+
+	@Bean
+	@ConditionalOnMissingBean
+	ChatMemoryRepository chatMemoryRepository() {
+		return new InMemoryChatMemoryRepository();
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository) {
+		return MessageWindowChatMemory.builder().chatMemoryRepository(chatMemoryRepository).build();
+	}
+
+}
+```
+
+使用需要引入依赖
+
+```xml
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-autoconfigure-model-chat-memory</artifactId>
+</dependency>
+```
+
+测试:
+
+```java
+@Test
+    void testChatMemory(@Autowired DeepSeekChatModel deepSeekChatModel,
+                        @Autowired ChatMemory chatMemory){
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(
+                        PromptChatMemoryAdvisor.builder(chatMemory).build(),
+                        new SimpleLoggerAdvisor()
+                )
+                .build();
+
+        String content = chatClient.prompt().user("我是张三").call().content();
+        System.out.println(content);
+
+        content = chatClient.prompt().user("我叫什么").call().content();
+        System.out.println( content);
+    }
+```
 

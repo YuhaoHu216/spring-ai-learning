@@ -23,8 +23,10 @@ class DeepSeekTests {
    // 测试call方法
    @Test
    void testCall(){
-        String call =deepSeekChatModel.call("你是谁");
-        System.out.println(call);
+        String call1 =deepSeekChatModel.call("我是张三");
+        System.out.println(call1);
+        String call2 =deepSeekChatModel.call("我是谁");
+        System.out.println(call2);
     }
 
     // 流式对话
