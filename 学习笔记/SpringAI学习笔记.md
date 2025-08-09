@@ -921,9 +921,91 @@ public enum MessageType {
 - **ASSISTANT助手角色**：AI 对用户输入的响应。它不仅仅是一个答案或反应，对于维持对话的流畅性至关重要。通过追踪 AI 之前的响应（其“助手角色”消息），系统可以确保交互的连贯性以及与上下文的相关性。助手消息也可能包含功能工具调用请求信息。它就像 AI 中的一项特殊功能，在需要执行特定功能（例如计算、获取数据或其他不仅仅是对话的任务）时使用。
 - **TOOL工具/功能角色**：工具/功能角色专注于响应工具调用助手消息返回附加信息。
 
+示例：
+
+```java
+@Test
+    public void testSystemPrompt(
+            @Autowired DeepSeekChatModel chatModel){
+        ChatClient chatClient = ChatClient.builder(chatModel).defaultSystem("""
+                        # 角色说明
+                        你是一名专业法律顾问AI
+                        
+                        ## 回复格式
+                        1.问题分析
+                        2.相关依据
+                        3.梳理和建议
+                        
+                        ** 特别注意：**
+                        - 不承担律师责任
+                        - 不生成涉敏和虚假内容
+                        """)
+                .build();
+        String response = chatClient.prompt().user("你好")
+                .call().content();
+        System.out.println(response);
+    }
+```
+
+该例子是在ChatClient里设置的可用于多个请求,也可以在单个请求你设置
+
+```java
+String response = chatClient.prompt().system("""
+                                             # 系统提示词
+                                             """)
+                                             .user(你好).call().content();
+```
+
+
+
 ## 提示词模板
 
 有时候， 提示词里面的内容不能写死， 需要根据对话动态传入
+
+可将原来改为
+
+```java
+@Test
+    public void testSystemPrompt(
+            @Autowired DeepSeekChatModel chatModel){
+        ChatClient chatClient = ChatClient.builder(chatModel).defaultSystem("""
+                        # 角色说明
+                        你是一名专业法律顾问AI
+                        
+                        ## 回复格式
+                        1.问题分析
+                        2.相关依据
+                        3.梳理和建议
+                        
+                        ** 特别注意：**
+                        - 不承担律师责任
+                        - 不生成涉敏和虚假内容
+                        
+                        当前服务的用户:
+                        姓名:{name},年龄:{age},性别:{sex}
+                        """)
+                .build();
+        String response = chatClient.prompt()
+                .system(p -> p.param("name","张三").param("age","20").param("sex","男"))
+                .user("你好")
+                .call().content();
+        System.out.println(response);
+```
+
+同时也可以有伪提示词(更推荐system)
+
+```java
+ String response = chatClient.prompt()
+                .system(p -> p.param("name","张三").param("age","20").param("sex","男"))
+                .user(u -> u.text("""
+                                  ....
+                                  回答用户法律问题
+                                  {question}
+                                  """).param("question","被裁的补偿金"))
+                .call().content();
+```
+
+
 
 **chatModel $** 
 
@@ -962,7 +1044,7 @@ String answer = ChatClient.create(chatModel).prompt()
     .content();
 ```
 
-## 自定义提示模板
+## 自定义提示模板(除了大括号外可自定义其他)
 
 **chatModel $**
 
