@@ -1680,3 +1680,93 @@ public class RedisMemoryConfig {
 - - - - 在对话中识别出关键信息点时立即提取并存储
       - 例如，当用户明确表达偏好、提供个人信息或设置持久性指令时 
       - 采用"写入触发器"机制，在特定条件下自动更新长期记忆 
+
+# 7.结构化输出
+
+## 基础类型
+
+以Boolean为例 ， 在agent中可以用于判定用于的内容2个分支，  不同的分支走不同的逻辑
+
+要引入依赖
+
+```xml
+<dependency>
+  <groupId>com.github.victools</groupId>
+  <artifactId>jsonschema-generator</artifactId>
+  <version>4.38.0</version>
+</dependency>
+<dependency>
+  <groupId>com.github.victools</groupId>
+  <artifactId>jsonschema-module-jakarta-validation</artifactId>
+  <version>4.38.0</version>
+</dependency>
+
+```
+
+
+
+```java
+@Test
+    public void testBoolOut(@Autowired DeepSeekChatModel deepSeekChatModel,
+                            @Autowired ChatMemory chatMemory) {
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(new SimpleLoggerAdvisor(),
+                        PromptChatMemoryAdvisor.builder(chatMemory).build())
+                .build();
+
+        Boolean isComplain = chatClient
+                .prompt()
+                .system("""
+            请判断用户信息是否表达了投诉意图?
+            只能用 true 或 false 回答，不要输出多余内容
+            """)
+                .user("你们家的快递迟迟不到,我要退货！")
+                .call()
+                .entity(Boolean.class);
+//         分支逻辑
+        if (Boolean.TRUE.equals(isComplain)) {
+            System.out.println("用户是投诉，转接人工客服！");
+        } else {
+            System.out.println("用户不是投诉，自动流转客服机器人。");
+        }
+    }
+```
+
+## Pojo类型
+
+用购物APP应该见过复制一个地址， 自动为你填入每个输入框。  用大模型轻松完成！
+
+```java
+@Test
+    public void testEntityOut(@Autowired DeepSeekChatModel deepSeekChatModel,
+                            @Autowired ChatMemory chatMemory) {
+        ChatClient chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultAdvisors(new SimpleLoggerAdvisor(),
+                        PromptChatMemoryAdvisor.builder(chatMemory).build())
+                .build();
+
+        Address address = chatClient.prompt()
+                .system("""
+                        请从下面这条文本中提取收货信息
+                        """)
+                .user("收货人：张三，电话13588888888，地址：浙江省杭州市西湖区文一西路100号8幢202室")
+                .call()
+                .entity(Address.class);
+        System.out.println(address);
+    }
+
+```
+
+声明一个内部类
+
+```java
+public record Address(
+    String name,        // 收件人姓名
+    String phone,       // 联系电话
+    String province,    // 省
+    String city,        // 市
+    String district,    // 区/县
+    String detail       // 详细地址
+) {}
+```
+
