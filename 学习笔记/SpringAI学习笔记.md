@@ -2128,11 +2128,102 @@ Streamable http目前springai1.0版本不支持， 我们先掌握SSE和STDIO
 
 ## STDIO
 
+### 自定义MCP Server
+
+首先创建一个springai项目
+
+1.引入依赖
+
+```xml
+<!--mcp-server  -->
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-starter-mcp-server</artifactId>
+</dependency>
+
+ <dependencyManagement>
+        <dependencies>
+            <!--springai  -->
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+  </dependencyManagement>
+
+<!-- 打包 -->
+<build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+```
+
+2.添加工具
+
+```java
+@Service
+public class UserToolService {
+
+    Map<String,Double> userScore = Map.of(
+        "xushu",99.0,
+        "zhangsan",2.0,
+        "lisi",3.0);
+    @Tool(description = "获取用户分数")
+    public String getScore(String username) { 
+        if(userScore.containsKey(userName)){
+            return userScore.get(userName).toString();
+        }  
+
+        return "未检索到当前用户"+userName;
+    }
+}
+```
+
+3.暴露工具
+
+```java
+@Bean
+public ToolCallbackProvider weatherTools(UserToolService userToolService) {
+    return MethodToolCallbackProvider.builder().toolObjects(userToolService).build();
+}
+```
+
+4.配置
+
+```yaml
+spring:
+  main:
+    banner-mode: off
+  ai:
+    mcp:
+      server:
+        name: my-weather-server
+        version: 0.0.1
+```
+
+ 注意：您必须禁用横幅和控制台日志记录，以允许 STDIO 传输!!工作  banner-mode: off
+
+5.打包 mvn package
+
 ### 现成共用的MCP Server
 
 现在有很多MCP 服务 给大家提供一个网站：[MCP Server（MCP 服务器）](https://mcp.so/zh)
 
-### 通过工具
+### 通过工具调用公共MCP
 
 CherryStudio、Cursor 、Claude Desktop、[Cline ](https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev) 等等很多， 这里不一一演示， 不会的话自己找个文章， 工具使用都很简单!
 
@@ -2326,94 +2417,3 @@ logging:
 
 
 
-### 自定义MCP Server
-
-首先创建一个springai项目
-
-1.引入依赖
-
-```xml
-
-<!--mcp-server  -->
-<dependency>
-  <groupId>org.springframework.ai</groupId>
-  <artifactId>spring-ai-starter-mcp-server</artifactId>
-</dependency>
-
- <dependencyManagement>
-        <dependencies>
-            <!--springai  -->
-            <dependency>
-                <groupId>org.springframework.ai</groupId>
-                <artifactId>spring-ai-bom</artifactId>
-                <version>${spring-ai.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-  </dependencyManagement>
-
-<!-- 打包 -->
-<build>
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-        </plugins>
-    </build>
-```
-
-2.添加工具
-
-```java
-@Service
-public class UserToolService {
-
-    Map<String,Double> userScore = Map.of(
-        "xushu",99.0,
-        "zhangsan",2.0,
-        "lisi",3.0);
-    @Tool(description = "获取用户分数")
-    public String getScore(String username) { 
-        if(userScore.containsKey(userName)){
-            return userScore.get(userName).toString();
-        }  
-
-        return "未检索到当前用户"+userName;
-    }
-}
-```
-
-3.暴露工具
-
-```java
-@Bean
-public ToolCallbackProvider weatherTools(UserToolService userToolService) {
-    return MethodToolCallbackProvider.builder().toolObjects(userToolService).build();
-}
-```
-
-4.配置
-
-```yaml
-spring:
-  main:
-    banner-mode: off
-  ai:
-    mcp:
-      server:
-        name: my-weather-server
-        version: 0.0.1
-```
-
- 注意：您必须禁用横幅和控制台日志记录，以允许 STDIO 传输!!工作  banner-mode: off
-
-5.打包 mvn package
