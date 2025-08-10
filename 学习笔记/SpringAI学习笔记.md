@@ -1923,15 +1923,20 @@ tool calling也可以直接叫tool（也称为function-call）, 主要用于提�
 
 ```java
 @Service
-class NameCountsTools {
+public class ToolsService {
 
-    @Tool(description = "长沙有多少名字的数量")
-    String LocationNameCounts(
-            @ToolParam(description = "名字")
-            String name) {
-        return "10个";
+    @Autowired
+    private TicketService ticketService;
+
+
+    @Tool(description = "退票")
+    public String cancel(
+            @ToolParam(description = "退票编号") String ticketId,
+            @ToolParam(description = "姓名") String name
+    ){
+        ticketService.cancel(ticketId,name);
+        return "退票成功";
     }
-
 }
 ```
 
@@ -1944,29 +1949,334 @@ class NameCountsTools {
 **2.绑定到ChatClient**
 
 ```java
+@RestController
+public class ToolsController {
 
-@SpringBootTest
-public class ToolTest {
-    ChatClient chatClient;
-    @BeforeEach
-    public  void init(@Autowired
-                      DashScopeChatModel chatModel,
-                      @Autowired
-                      NameCountsTools nameCountsTools) {
-        chatClient = ChatClient.builder(chatModel)
-                .defaultTools(nameCountsTools)
+    private final ChatClient chatClient;
+    public ToolsController(DeepSeekChatModel deepSeekChatModel,
+                           ToolsService toolsService) {
+        this.chatClient = ChatClient.builder(deepSeekChatModel)
+                .defaultTools(toolsService)
+                .defaultAdvisors(new SimpleLoggerAdvisor())
                 .build();
     }
-    @Test
-    public void testChatOptions() {
-        String content = chatClient.prompt()
-                .user("长沙有多少个叫徐庶的/no_think")
-                // .tools() 也可以单独绑定当前对话
-                .call()
-                .content();
-        System.out.println(content);
+    
+    @RequestMapping("/tool")
+    public String tool(@RequestParam(value = "message",defaultValue = "讲一个笑话")
+                       String message){
+        return chatClient.prompt().user(message)
+//                .tools()  // 也可以为单次对话配置
+                .call().content();
+    }
+}
+```
+
+## 原理
+
+1. 当我们设置了defaultTools 相当于就告诉了大模型我提供了什么工具， 你需要用我的工具必须给我什么参数， 底层实际就是将这些信息封装了json提供给大模型
+2. 当大模型识别到我们的对话需要用到工具， 就会响应需要调用tool
+
+## 注意事项
+
+1.参数或者返回值不支持
+
+以下类型目前不支持作为工具使用的方法的参数或返回类型
+
+- Optional
+- 异步类型(CompletableFuture例如Future)
+- 反应类型(Flow,Mono,Flux)
+- 功能类型(Function,Supplier ,Consumer)
+
+推荐:pojo record java基础类型 list map
+
+2.Tools参数无法自动推算问题
+
+- 温度(模型随机性)太低,AI可能缺失自由度变得拘谨(从一定程度可解决,但是不推荐)
+- 也可以通过描述更加明确
+
+```java
+  @Tool(description = "获取指定位置天气,根据位置自动推算经纬度")
+    public String getAirQuality(@ToolParam(description = "纬度") double latitude,
+                                @ToolParam(description = "经度") double longitude) {
+        return "天晴";
+    }
+```
+
+
+
+3.大模型"强行适配"Tools参数的幻觉问题
+
+- 加严参数描述与校验
+
+```java
+@Parameter(description = "真实人名（必填，必须为人的真实姓名，严禁用其他信息代替；如缺失请传null）")
+String name
+```
+
+- 后端代码加强校验和兜底保护
+- 系统Prompt设定限制
+
+```text
+“严禁随意补全或猜测工具调用参数。
+参数如缺失或语义不准，请不要补充或随意传递，请直接放弃本次工具调用。”
+```
+
+- 高风险接口(如资金,风控等)tools方法加强人工确认,夺走一步校验
+
+4.工具暴露接口名,方法名,参数名要可读,业务化
+
+- AI是“看”你的签名和注释来决定用不用工具的；
+- 尽量避免乱码、缩写等。
+
+5.工具方法不适合做超耗时操作,更长的耗时意味着用户延迟响应实践变长
+
+- 性能优化 能异步处理就异步处理、 查询数据  redis
+
+6.关于Tools的权限控制
+
+a. 可用SpringSecurity限制
+
+```java
+    @Tool(description = "退票")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String cancel(
+            // @ToolParam告诉大模型参数的描述
+      @ToolParam(description = "预定号，可以是纯数字") String ticketNumber,
+      @ToolParam(description = "真实人名（必填，必须为人的真实姓名，严禁用其他信息代替；如缺失请传null）") String name
+           ) {
+        // 当前登录用户名
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        // 先查询 --->先校验
+        ticketService.cancel(ticketNumber, name);
+        return username+"退票成功！";
+    }
+```
+
+b. 将tools和权限资源一切存储,然后设置动态tools
+
+```java
+.defaultToolCallbacks(toolService.getToolCallList(toolService))
+```
+
+根据当前用户读取当前用户所属角色的所有tools
+
+```java
+public List<ToolCallback> getToolCallList(ToolService toolService) {
+
+        Method method = ReflectionUtils.findMethod(ToolService.class, "cancel",String.class,String.class);
+        ToolDefinition build = ToolDefinition.builder()
+                .name("cancel")
+                .description("退票")
+                .inputSchema("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "ticketNumber": {
+                              "type": "string",
+                              "description": "预定号，可以是纯数字"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "真实人名"
+                            }
+                          },
+                          "required": ["ticketNumber", "name"]
+                        }
+                        """)
+                .build();
+        ToolCallback toolCallback = MethodToolCallback.builder()
+                .toolDefinition(
+                        build)
+                .toolMethod(method)
+                .toolObject(toolService)
+                .build();
+
+        return List.of(toolCallback);
+    }
+```
+
+7.tools过多导致AI出现选择困难症
+
+问题:
+
+​	a. token上限
+
+​	b 选择困难症
+
+tools的描述作用 保存 向量数据库
+
+实现方式:
+
+1.把所有tools描述信息存入到向量数据库
+
+2.每次对话的时候根据当前对话信息检索到相似的tools(RAG)
+
+3.然后设置动态tools
+
+
+
+# 9.MCP(Model Configuration Provider模型配置提供器）
+
+在 Spring AI 中，**MCP以jsonrpc2.0的方式进行通讯 是一个接口（或组件）**，用来 **动态提供模型配置**，让你可以灵活切换和管理不同 AI 模型（包括本地部署的或远程 API）的参数和行为。
+
+MCP提供了sse和stdio这两种通讯方式
+
+Streamable http目前springai1.0版本不支持， 我们先掌握SSE和STDIO
+
+- **STDIO**更适合客户端桌面应用和辅助工具
+- **SSE**更适合web应用 、业务有关的公共tools
+
+## STDIO
+
+### 现成共用的MCP Server
+
+现在有很多MCP 服务 给大家提供一个网站：[MCP Server（MCP 服务器）](https://mcp.so/zh)
+
+### 通过工具
+
+CherryStudio、Cursor 、Claude Desktop、[Cline ](https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev) 等等很多， 这里不一一演示， 不会的话自己找个文章， 工具使用都很简单!
+
+以Cline为例,这是VsCode的插件
+
+1.安装插件cline
+
+2.进入cline,配置大模型,输入api-key
+
+3.配置cline的mcpserver
+
+例如(这里配置了百度地图,文件管理和用SpringAI自己实现的mcpserver)
+
+```json
+{
+    "mcpServers": {
+        "baidu-map": {
+            "command": "cmd",
+            "args": [
+                "/c",
+                "npx",
+                "-y",
+                "@baidumap/mcp-server-baidu-map"
+            ],
+            "env": {
+                "BAIDU_MAP_API_KEY": "LEyBQxG9UzR9C1GZ6zDHsFDVKvBem2do"
+            }
+        },
+        "filesystem": {
+            "command": "cmd",
+            "args": [
+                "/c",
+                "npx",
+                "-y",
+                "@modelcontextprotocol/server-filesystem",
+                "C:/Users/tuling/Desktop"
+            ]
+        },
+        "mcp-server-weather": {
+            "command": "java",
+            "args": [
+                "-Dspring.ai.mcp.server.stdio=true",
+                "-Dlogging.pattern.console=",
+                "-jar",
+                "D:\\ideaworkspace\\git_pull\\tuling-flight-booking_all\\mcp-stdio-server\\target\\mcp-stdio-server-xs-1.0.jar"
+            ]
+        }
     }
 }
 
 ```
 
+5.开启cline权限
+
+6.测试
+
+### 自定义MCP Server
+
+首先创建一个springai项目
+
+1.引入依赖
+
+```xml
+
+<!--mcp-server  -->
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-starter-mcp-server</artifactId>
+</dependency>
+
+ <dependencyManagement>
+        <dependencies>
+            <!--springai  -->
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+  </dependencyManagement>
+
+<!-- 打包 -->
+<build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+```
+
+2.添加工具
+
+```java
+@Service
+public class UserToolService {
+
+    Map<String,Double> userScore = Map.of(
+        "xushu",99.0,
+        "zhangsan",2.0,
+        "lisi",3.0);
+    @Tool(description = "获取用户分数")
+    public String getScore(String username) { 
+        if(userScore.containsKey(userName)){
+            return userScore.get(userName).toString();
+        }  
+
+        return "未检索到当前用户"+userName;
+    }
+}
+```
+
+3.暴露工具
+
+```java
+@Bean
+public ToolCallbackProvider weatherTools(UserToolService userToolService) {
+    return MethodToolCallbackProvider.builder().toolObjects(userToolService).build();
+}
+```
+
+4.配置
+
+```yaml
+spring:
+  main:
+    banner-mode: off
+  ai:
+    mcp:
+      server:
+        name: my-weather-server
+        version: 0.0.1
+```
+
+ 注意：您必须禁用横幅和控制台日志记录，以允许 STDIO 传输!!工作  banner-mode: off
+
+5.打包 mvn package

@@ -23,11 +23,11 @@ public class ToolsController {
                 .build();
     }
 
-
-
     @RequestMapping("/tool")
     public String tool(@RequestParam(value = "message",defaultValue = "讲一个笑话")
                        String message){
-        return chatClient.prompt().user(message).call().content();
+        return chatClient.prompt().user(message)
+//                .tools()  // 也可以为单次对话配置
+                .call().content();
     }
 }
