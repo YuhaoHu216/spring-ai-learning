@@ -2207,6 +2207,7 @@ public ToolCallbackProvider weatherTools(UserToolService userToolService) {
 ```yaml
 spring:
   main:
+  	web-application-type: none
     banner-mode: off
   ai:
     mcp:
@@ -2218,6 +2219,8 @@ spring:
  注意：您必须禁用横幅和控制台日志记录，以允许 STDIO 传输!!工作  banner-mode: off
 
 5.打包 mvn package
+
+6.在写配置的json文件时用绝对路径来访问
 
 ### 现成共用的MCP Server
 
@@ -2235,7 +2238,7 @@ CherryStudio、Cursor 、Claude Desktop、[Cline ](https://marketplace.visualstu
 
 3.配置cline的mcpserver
 
-例如(这里配置了百度地图,文件管理和用SpringAI自己实现的mcpserver)
+例如(这里配置了百度地图,文件管理和用SpringAI自己实现的McpServer)
 
 ```json
 {
@@ -2301,7 +2304,9 @@ spring:
       client:
         request-timeout: 60000
         stdio:
+        	# 单独放在一个json文件(推荐)
           servers-configuration: classpath:/mcp-servers-config.json
+          	# 直接配置在全局配置中
           connections:
             server1:
               command: /path/to/server
@@ -2311,6 +2316,17 @@ spring:
               env:
                 API_KEY: your-api-key
                 DEBUG: "true"
+             # 以百度地图为例
+             baidu-map:
+             	command: cmd
+             	args:
+             		- /c
+             		- npx
+             		- y
+             		- @baidumap/mcp-server-baidu-map
+             	env:
+             		BAIDU_MAP_API_KEY: XXXX
+           
 ```
 
 3.mcp-servers-config.json
@@ -2340,15 +2356,6 @@ spring:
                 "-y",
                 "@modelcontextprotocol/server-filesystem",
                 "C:/Users/tuling/Desktop"
-            ]
-        },
-        "mcp-server-weather": {
-            "command": "java",
-            "args": [
-                "-Dspring.ai.mcp.server.stdio=true",
-                "-Dlogging.pattern.console=",
-                "-jar",
-                "D:\\ideaworkspace\\git_pull\\tuling-flight-booking_all\\mcp-stdio-server\\target\\mcp-stdio-server-xs-1.0.jar"
             ]
         }
     }
