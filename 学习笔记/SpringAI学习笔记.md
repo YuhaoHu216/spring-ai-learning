@@ -2189,6 +2189,143 @@ CherryStudio、Cursor 、Claude Desktop、[Cline ](https://marketplace.visualstu
 
 6.测试
 
+### 通过SpringAI
+
+1.导入依赖
+
+```xml
+<!--既支持sse\也支持Stdio-->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-client-webflux</artifactId>
+</dependency>
+```
+
+2.配置
+
+```yaml
+spring:
+  ai:
+    mcp:
+      client:
+        request-timeout: 60000
+        stdio:
+          servers-configuration: classpath:/mcp-servers-config.json
+          connections:
+            server1:
+              command: /path/to/server
+              args:
+                - --port=8080
+                - --mode=production
+              env:
+                API_KEY: your-api-key
+                DEBUG: "true"
+```
+
+3.mcp-servers-config.json
+
+配置将要用的MCP服务文件
+
+```json
+{
+    "mcpServers": {
+        "baidu-map": {
+            "command": "cmd",
+            "args": [
+                "/c",
+                "npx",
+                "-y",
+                "@baidumap/mcp-server-baidu-map"
+            ],
+            "env": {
+                "BAIDU_MAP_API_KEY": "LEyBQxG9UzR9C1GZ6zDHsFDVKvBem2do"
+            }
+        },
+        "filesystem": {
+            "command": "cmd",
+            "args": [
+                "/c",
+                "npx",
+                "-y",
+                "@modelcontextprotocol/server-filesystem",
+                "C:/Users/tuling/Desktop"
+            ]
+        },
+        "mcp-server-weather": {
+            "command": "java",
+            "args": [
+                "-Dspring.ai.mcp.server.stdio=true",
+                "-Dlogging.pattern.console=",
+                "-jar",
+                "D:\\ideaworkspace\\git_pull\\tuling-flight-booking_all\\mcp-stdio-server\\target\\mcp-stdio-server-xs-1.0.jar"
+            ]
+        }
+    }
+}
+
+```
+
+4.绑定到ChatClient
+
+```java
+/**
+ * @author wx:程序员徐庶
+ * @version 1.0
+ * @description: 智能航空助手:需要一对一解答关注wx: 程序员徐庶
+ */
+@RestController
+@CrossOrigin
+public class OpenAiController {
+    
+    private final ChatClient chatClient;
+    
+    public OpenAiController(
+            DashScopeChatModel dashScopeChatModel,
+                            // 外部 mcp tools
+                            ToolCallbackProvider mcpTools) {
+        this.chatClient =ChatClient.builder(dashScopeChatModel)
+        .defaultToolCallbacks(mcpTools)
+        .build();
+    }
+    
+
+ @CrossOrigin
+@GetMapping(value = "/ai/generateStreamAsString", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+public Flux<String> generateStreamAsString(@RequestParam(value = "message", defaultValue = "讲个笑话") String message) {
+
+    Flux<String> content = chatClient.prompt()
+            .user(message)
+            .stream()
+            .content();
+
+    return  content;
+
+    }
+    
+```
+
+调试日志配置文件
+
+```yaml
+# 调试日志
+logging:
+  level:
+    io:
+      modelcontextprotocol:
+        client: DEBUG
+        spec: DEBUG
+```
+
+
+
+
+
+
+
+
+
+
+
 ### 自定义MCP Server
 
 首先创建一个springai项目
