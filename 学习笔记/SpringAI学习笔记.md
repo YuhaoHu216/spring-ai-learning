@@ -1770,3 +1770,203 @@ public record Address(
 ) {}
 ```
 
+# 8.链接多个模型协调工作实战
+
+大模型如果它无法和企业API互联那将毫无意义！  比如我们开发一个智能票务助手，  当用户需要退票， 基础大模型它肯定做不到， 因为票务信息都存在了我们系统中， 必须通过我们系统的业务方法才能进行退票。  那怎么能让大模型“调用”我们自己系统的业务方法呢？ 今天叫大家通过结构化输入连接多个模型一起协同完成这个任务：
+
+## **票务助手(自行搭配tools)**
+
+通过用户不同的需求有不同反应，当用户发送请求时提取任务关键字。如果是退票请求就查看是否有姓名和预定号，如果有就调用退票方法，没有就要求输入姓名和预定号。如果是其他请求就调用智能客服。
+
+```java
+public class AiJob {
+     record Job(JobType jobType, Map<String,String> keyInfos) {
+    }
+
+    public enum JobType{
+        CANCEL,
+        QUERY,
+        OTHER,
+    }
+}
+
+```
+
+**配置类**
+
+```java
+@Configuration
+public class AiConfig {
+
+    @Bean
+    public ChatClient planningChatClient(DashScopeChatModel chatModel,
+                                         DashScopeChatProperties options,
+                                         ChatMemory chatMemory) {
+        DashScopeChatOptions dashScopeChatOptions = DashScopeChatOptions.fromOptions(options.getOptions());
+        dashScopeChatOptions.setTemperature(0.7);
+
+            return  ChatClient.builder(chatModel)
+                    .defaultSystem("""
+                            # 票务助手任务拆分规则
+                            ## 1.要求
+                            ### 1.1 根据用户内容识别任务
+                            
+                            ## 2. 任务
+                            ### 2.1 JobType:退票(CANCEL) 要求用户提供姓名和预定号， 或者从对话中提取；
+                            ### 2.2 JobType:查票(QUERY) 要求用户提供预定号， 或者从对话中提取；
+                            ### 2.3 JobType:其他(OTHER)
+                            """)
+                    .defaultAdvisors(
+                            MessageChatMemoryAdvisor.builder(chatMemory).build()
+                    )
+                    .defaultOptions(dashScopeChatOptions)
+                    .build();
+    }
+
+    @Bean
+    public ChatClient botChatClient(DashScopeChatModel chatModel,
+                                    DashScopeChatProperties options,
+                                         ChatMemory chatMemory) {
+
+        DashScopeChatOptions dashScopeChatOptions = DashScopeChatOptions.fromOptions(options.getOptions());
+        dashScopeChatOptions.setTemperature(1.2);
+        return  ChatClient.builder(chatModel)
+                .defaultSystem("""
+                           你是XS航空智能客服代理， 请以友好的语气服务用户。
+                            """)
+                .defaultAdvisors(
+                        MessageChatMemoryAdvisor.builder(chatMemory).build()
+                )
+                .defaultOptions(dashScopeChatOptions)
+                .build();
+    }
+
+}
+```
+
+**MultiModelsController**
+
+```java
+
+@RestController
+public class MultiModelsController {
+
+    @Autowired
+    ChatClient planningChatClient;
+
+    @Autowired
+    ChatClient botChatClient;
+
+
+
+
+    @GetMapping(value = "/stream", produces = "text/stream;charset=UTF8")
+    Flux<String> stream(@RequestParam String message) {
+        // 创建一个用于接收多条消息的 Sink
+        Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();
+        // 推送消息
+        sink.tryEmitNext("正在计划任务...<br/>");
+
+
+        new Thread(() -> {
+        AiJob.Job job = planningChatClient.prompt().user(message)
+                .call().entity(AiJob.Job.class);
+
+        switch (job.jobType()){
+            case CANCEL ->{
+                System.out.println(job);
+                // todo.. 执行业务
+                if(job.keyInfos().size()==0){
+                    sink.tryEmitNext("请输入姓名和订单号.");
+                }
+                else {
+                    sink.tryEmitNext("退票成功!");
+                }
+            }
+            case QUERY -> {
+                System.out.println(job);
+                // todo.. 执行业务
+                sink.tryEmitNext("查询预定信息：xxxx");
+            }
+            case OTHER -> {
+                Flux<String> content = botChatClient.prompt().user(message).stream().content();
+                content.doOnNext(sink::tryEmitNext) // 推送每条AI流内容
+                        .doOnComplete(() -> sink.tryEmitComplete())
+                        .subscribe();
+            }
+            default -> {
+                System.out.println(job);
+                sink.tryEmitNext("解析失败");
+            }
+        }
+        }).start();
+
+        return sink.asFlux();
+    }
+}
+```
+
+
+
+## 模型自带tools
+
+在之前我们可以通过链接多个模型的方式达到，  但是很麻烦，  那用tools， 可以轻松完成。
+
+tool calling也可以直接叫tool（也称为function-call）, 主要用于提供大模型不具备的信息和能力：
+
+1. **信息检索：**可用于从外部源（如数据库、Web 服务、文件系统或 Web 搜索引擎）检索信息。目标是增强模型的知识，使其能够回答无法回答的问题。例如，工具可用于检索给定位置的当前天气、检索最新的新闻文章或查询数据库以获取特定记录。  这也是一种检索增强方式。
+2. **采取行动：**例如发送电子邮件、在数据库中创建新记录、提交表单或触发工作流。目标是自动执行原本需要人工干预或显式编程的任务。例如，可以使用工具为与聊天机器人交互的客户预订航班，在网页上填写表单等。
+
+**使用**
+
+**1.声明tools的类**
+
+```java
+@Service
+class NameCountsTools {
+
+    @Tool(description = "长沙有多少名字的数量")
+    String LocationNameCounts(
+            @ToolParam(description = "名字")
+            String name) {
+        return "10个";
+    }
+
+}
+```
+
+1. Tool类配置为bean（非必须）
+2. @Tool 用户告诉大模型提供了什么工具
+3. @ToolParam 用于告诉大模型你要用这个工具需要什么参数（非必须）
+
+
+
+**2.绑定到ChatClient**
+
+```java
+
+@SpringBootTest
+public class ToolTest {
+    ChatClient chatClient;
+    @BeforeEach
+    public  void init(@Autowired
+                      DashScopeChatModel chatModel,
+                      @Autowired
+                      NameCountsTools nameCountsTools) {
+        chatClient = ChatClient.builder(chatModel)
+                .defaultTools(nameCountsTools)
+                .build();
+    }
+    @Test
+    public void testChatOptions() {
+        String content = chatClient.prompt()
+                .user("长沙有多少个叫徐庶的/no_think")
+                // .tools() 也可以单独绑定当前对话
+                .call()
+                .content();
+        System.out.println(content);
+    }
+}
+
+```
+
