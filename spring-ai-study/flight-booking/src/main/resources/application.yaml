@@ -1,0 +1,38 @@
+ server:
+   port: 8080
+   servlet:
+     encoding:
+       charset: UTF-8
+       force: true
+       enabled: true
+
+
+ spring:
+  application:
+    name: flight-booking
+
+  ai:
+    deepseek:
+      api-key: sk-1f9866c0333a477f97677faffd09ba47
+      chat:
+        options:
+          model: deepseek-chat
+          temperature: 0.7
+          max-tokens: 128
+
+    dashscope:
+      api-key: sk-0e0722dfff9e47e99970a8242323af80
+      chat:
+        options:
+          model: qwen-max
+
+
+ logging:
+   level:
+     org:
+       springframework:
+         ai:
+           chat:
+             client:
+               advisor:
+                 DEBUG
