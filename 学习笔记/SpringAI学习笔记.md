@@ -2426,6 +2426,41 @@ logging:
 
 ## SSE
 
+和STDIO基本一样，只要改些依赖配置
+
+1.引入依赖(需要网络的依赖了)
+
+```xml
+<!--mcp服务器核心依赖— 响应式-->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webflux</artifactId>
+        </dependency>
+
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+```
+
+2.配置(其中两API是因为父工程引入了依赖,不配置就会报错)
+
+```yaml
+spring:
+  ai:
+    mcp:
+      server:
+        name: score-user-stdio
+        version: 0.0.1
+
+    dashscope:
+      api-key: sk-0e0722dfff9e47e99970a8242323af80
+    deepseek:
+      api-key: sk-1f9866c0333a477f97677faffd09ba47
+server:
+  port: 8088
+```
+
 
 
 

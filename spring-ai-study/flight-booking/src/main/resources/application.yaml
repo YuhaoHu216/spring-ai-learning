@@ -28,8 +28,12 @@
     mcp:
       client:
         request-timeout: 300000
-        stdio:
-          servers-configuration: classpath:/mcp/mcp-servers-config.json
+#        stdio:
+#          servers-configuration: classpath:/mcp/mcp-servers-config.json
+        sse:
+          connections:
+            ScoreUserSSE:
+              url: http://localhost:8088
 
 
  logging:

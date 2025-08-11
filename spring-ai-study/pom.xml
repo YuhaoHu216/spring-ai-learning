@@ -15,10 +15,11 @@
     <name>spring-ai-study</name>
     <description>spring-ai-study</description>
     <modules>
-        <module>more-model-structured-agent</module>
-        <module>tools</module>
+        <module>01more-model-structured-agent</module>
+        <module>02tools</module>
         <module>flight-booking</module>
         <module>ScoreUserStdio</module>
+        <module>05ScoreUserSSE</module>
     </modules>
     <properties>
         <java.version>17</java.version>
