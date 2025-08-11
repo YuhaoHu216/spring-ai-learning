@@ -2174,7 +2174,21 @@ Streamable http目前springai1.0版本不支持， 我们先掌握SSE和STDIO
     </build>
 ```
 
-2.添加工具
+2.配置
+
+```yaml
+spring:
+  main:
+  	web-application-type: none
+    banner-mode: off
+  ai:
+    mcp:
+      server:
+        name: my-weather-server
+        version: 0.0.1
+```
+
+3.添加工具
 
 ```java
 @Service
@@ -2195,7 +2209,7 @@ public class UserToolService {
 }
 ```
 
-3.暴露工具
+4.暴露工具（在启动类中添加）
 
 ```java
 @Bean
@@ -2204,25 +2218,15 @@ public ToolCallbackProvider weatherTools(UserToolService userToolService) {
 }
 ```
 
-4.配置
-
-```yaml
-spring:
-  main:
-  	web-application-type: none
-    banner-mode: off
-  ai:
-    mcp:
-      server:
-        name: my-weather-server
-        version: 0.0.1
-```
-
  注意：您必须禁用横幅和控制台日志记录，以允许 STDIO 传输!!工作  banner-mode: off
 
 5.打包 mvn package
 
 6.在写配置的json文件时用绝对路径来访问
+
+注意：
+
+​	可用先直接用java -jar启动jar包看看能否成功启动
 
 ### 现成共用的MCP Server
 
@@ -2319,7 +2323,7 @@ spring:
                 API_KEY: your-api-key
                 DEBUG: "true"
              # 以百度地图为例
-             baidu-map:
+            baidu-map:
              	command: cmd
              	args:
              		- /c
@@ -2416,9 +2420,11 @@ logging:
         spec: DEBUG
 ```
 
+**注意：**
 
+​	如果node要管理员权限才能运行命令的话要用管理员权限启动idea
 
-
+## SSE
 
 
 

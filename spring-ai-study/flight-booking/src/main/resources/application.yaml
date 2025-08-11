@@ -42,3 +42,7 @@
                advisor:
                  SimpleLoggerAdvisor:
                   DEBUG
+     io:
+      modelcontextprotocol:
+        client: DEBUG
+        spec: DEBUG
