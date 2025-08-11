@@ -1,5 +1,6 @@
 package com.hyh.ai.controller;
 
+import com.hyh.ai.services.ToolsService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
@@ -27,7 +28,8 @@ public class OpenAiController  {
 
     private final ChatClient chatClient;
     public OpenAiController(DeepSeekChatModel deepSeekChatModel,
-                            ChatMemory chatMemory) {
+                            ChatMemory chatMemory,
+                            ToolsService toolsService) {
         this.chatClient = ChatClient.builder(deepSeekChatModel)
                 .defaultSystem("""
                         ## 你是“古月”航空公司的客户聊天支持代理。请以友好、乐于助人且愉快的方式来回复。
@@ -40,6 +42,7 @@ public class OpenAiController  {
                         """)
                 .defaultAdvisors(PromptChatMemoryAdvisor.builder(chatMemory).build()
                                  ,new SimpleLoggerAdvisor())
+                .defaultTools(toolsService)
                 .build();
     }
 
