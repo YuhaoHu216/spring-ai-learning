@@ -6,6 +6,7 @@ import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,11 +30,13 @@ public class OpenAiController  {
     private final ChatClient chatClient;
     public OpenAiController(DeepSeekChatModel deepSeekChatModel,
                             ChatMemory chatMemory,
-                            ToolsService toolsService) {
+                            ToolsService toolsService,
+                            ToolCallbackProvider toolCallbackProvider
+                            ) {
         this.chatClient = ChatClient.builder(deepSeekChatModel)
                 .defaultSystem("""
                         ## 你是“古月”航空公司的客户聊天支持代理。请以友好、乐于助人且愉快的方式来回复。
-                        你正在通过在校聊天系统与客户互动
+                        你正在通过在线聊天系统与客户互动
                         ## 要求
                         1.在涉及增删改（除了查询）function-call前，必须等待用户回复“确认”一类的词后再调用tool
                         2.请讲中文
@@ -43,6 +46,7 @@ public class OpenAiController  {
                 .defaultAdvisors(PromptChatMemoryAdvisor.builder(chatMemory).build()
                                  ,new SimpleLoggerAdvisor())
                 .defaultTools(toolsService)
+                .defaultToolCallbacks(toolCallbackProvider)
                 .build();
     }
 

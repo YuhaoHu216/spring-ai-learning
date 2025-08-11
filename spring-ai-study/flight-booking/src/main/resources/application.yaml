@@ -25,6 +25,11 @@
       chat:
         options:
           model: qwen-max
+    mcp:
+      client:
+        request-timeout: 300000
+        stdio:
+          servers-configuration: classpath:/mcp/mcp-servers-config.json
 
 
  logging:

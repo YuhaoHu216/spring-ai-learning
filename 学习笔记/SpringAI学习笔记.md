@@ -2115,7 +2115,9 @@ tools的描述作用 保存 向量数据库
 
 
 
-# 9.MCP(Model Configuration Provider模型配置提供器）
+# 9.MCP
+
+Model Configuration Provider模型配置提供器
 
 在 Spring AI 中，**MCP以jsonrpc2.0的方式进行通讯 是一个接口（或组件）**，用来 **动态提供模型配置**，让你可以灵活切换和管理不同 AI 模型（包括本地部署的或远程 API）的参数和行为。
 
