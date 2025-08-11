@@ -9,7 +9,7 @@
         <version>0.0.1-SNAPSHOT</version>
     </parent>
 
-    <artifactId>more-model-structured-agent</artifactId>
+    <artifactId>02tools</artifactId>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
