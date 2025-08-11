@@ -35,4 +35,5 @@
            chat:
              client:
                advisor:
-                 DEBUG
+                 SimpleLoggerAdvisor:
+                  DEBUG
