@@ -2605,3 +2605,160 @@ public class EmbaddingTest {
 - [SimpleVectorStore](https://github.com/spring-projects/spring-ai/blob/main/spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/SimpleVectorStore.java) - A simple implementation of persistent vector storage, good for educational purposes.
 
 第一个是一个性能好,市场占有率大的数据库,第二个是教学版的向量数据库
+
+## 使用
+
+```java
+@TestConfiguration
+    static class TestConfig {
+        @Bean
+        public VectorStore vectorStore(DashScopeEmbeddingModel embeddingModel) {
+            return SimpleVectorStore.builder(embeddingModel).build();
+        }
+    }
+
+    @Test
+    public void testVectorStore(@Autowired VectorStore vectorStore){
+        // 1. 声明内容文档
+        Document doc = Document.builder()
+                .text("""
+          预订航班:
+          - 通过我们的网站或移动应用程序预订。
+          - 预订时需要全额付款。
+          - 确保个人信息（姓名、ID 等）的准确性，因为更正可能会产生 25 的费用。
+          """)
+                .build();
+        Document doc2 = Document.builder()
+                .text("""
+          取消预订:
+          - 最晚在航班起飞前 48 小时取消。
+          - 取消费用：经济舱 75 美元，豪华经济舱 50 美元，商务舱 25 美元。
+          - 退款将在 7 个工作日内处理。
+          """)
+                .build();
+
+
+        // 2. 将文本进行向量化，并且存入向量数据库（无需再手动向量化）
+        vectorStore.add(List.of(doc,doc2));
+
+        SearchRequest searchRequest  = SearchRequest.builder()
+                .query("退票")
+                .topK(1)
+//                .similarityThreshold(0.5)
+                .build();
+//        List<Document> documents = vectorStore.similaritySearch(("退票"));
+        List<Document> documents = vectorStore.similaritySearch(searchRequest);
+
+        for(Document document : documents){
+            System.out.println(document.getText());
+            System.out.println(document.getScore());
+        }
+    }
+```
+
+**SearchRequest**
+
+可以利用searchRequest设置检索请求：
+
+- query 代表要检索的内容
+- topK  设置检索结果的前N条   
+
+- - 通常我们查询所有结果查出来， 因为查询结果最终要发给大模型， 查询过多的结果会：
+
+- - - 1. 过多的token意味着更长延迟，  更多的费用，  并且过多上下文会超限；
+    - 2. 研究表明过多的内容会降低 LLM 的召回性能；
+
+- similarityThreshold  设置相似度阈值， 可以通关设置分数限制召回内容相似度.  从而过滤掉废料。  （中文语料要适当降低分数）  ， 所以应遵循**始终以“业务召回效果”为主，而不是追求网上常说的高分阈值。**
+
+可以看到明显阿里的向量模型归类的更加准确，Ollama的向量模型查出来后结果并不正确。  所以为了你的准确性，请选择性能更好的向量模型。  想要更快更相似的搜索，用好的向量数据库。
+
+## 接入ChatClient
+
+1.引入依赖
+
+```xml
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-advisors-vector-store</artifactId>
+</dependency>
+```
+
+2.注册器代码
+
+```java
+  @Bean
+    public VectorStore vectorStore(DashScopeEmbeddingModel embeddingModel) {
+        SimpleVectorStore.SimpleVectorStoreBuilder builder = SimpleVectorStore.builder(embeddingModel);
+        return builder.build();
+    }
+```
+
+3.测试
+
+实际你会发现， 最核心的是通过拦截器：QuestionAnswerAdvisor  . 你应该能猜到底层肯定会通过拦截对话将相似内容发给大模型。   可以结合SimpleLoggerAdvisor 查看日志内容.
+
+```java
+
+@SpringBootTest
+public class SimpleVectorStoreTest {
+
+    @BeforeEach
+    public void init( @Autowired
+            VectorStore vectorStore) {
+        // 1. 声明内容文档
+        Document doc = Document.builder()
+                .text("""
+                预订航班:
+                - 通过我们的网站或移动应用程序预订。
+                - 预订时需要全额付款。
+                - 确保个人信息（姓名、ID 等）的准确性，因为更正可能会产生 25 的费用。
+                """)
+                .build();
+        Document doc2 = Document.builder()
+                .text("""
+                取消预订:
+                - 最晚在航班起飞前 48 小时取消。
+                - 取消费用：经济舱 75 美元，豪华经济舱 50 美元，商务舱 25 美元。
+                - 退款将在 7 个工作日内处理。
+                """)
+                .build();
+
+
+        // 2. 将文本进行向量化，并且存入向量数据库（无需再手动向量化）
+        vectorStore.add(List.of(doc,doc2));
+    }
+ 
+
+    @Test
+    void chatRagTest(
+            @Autowired
+            VectorStore vectorStore,
+            @Autowired DashScopeChatModel chatModel
+            ) {
+
+        ChatClient chatClient = ChatClient.builder(chatModel)
+                .build();
+
+        String message="退费需要多少费用?";
+        String content = chatClient.prompt().user(message)
+                .advisors(
+                        new SimpleLoggerAdvisor(),
+                        QuestionAnswerAdvisor.builder(vectorStore)
+                                .searchRequest(
+                                        SearchRequest
+                                        .builder().query(message)
+                                                .topK(5)
+                                                .similarityThreshold(0.3)
+                                                .build())
+                                .build()
+                ).call().content();
+
+        System.out.println(content);
+
+    }
+
+}
+```
+
+## 文本阅读器
+
