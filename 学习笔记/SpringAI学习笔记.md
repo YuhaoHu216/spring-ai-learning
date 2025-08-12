@@ -3214,7 +3214,9 @@ public class ChineseTokenTextSplitter extends TextSplitter {
 
 同时，如果您错过了，昨天我们讨论了构建依赖于成对内容相似性的强大 NLP 系统的技术（RAG 就是其中之一）。
 
-### 更多的分割器(转化器)
+### 转化器
+
+在分割过后SpringAI还提供了转化器来进一步分割
 
 #### ContentFormatTransformer
 
