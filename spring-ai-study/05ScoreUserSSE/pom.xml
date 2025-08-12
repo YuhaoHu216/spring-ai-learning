@@ -9,12 +9,7 @@
         <version>0.0.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
-
-<<<<<<<< HEAD:spring-ai-study/05ScoreUserSSE/pom.xml
-    <artifactId>05ScoreUserSSE</artifactId>
-========
-    <artifactId>04ScoreUserStdio</artifactId>
->>>>>>>> gitee/master:spring-ai-study/ScoreUserStdio/pom.xml
+    <artifactId>user-score-sse</artifactId>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>

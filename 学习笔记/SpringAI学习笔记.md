@@ -2481,9 +2481,127 @@ spring:
               url: http://localhost:8088
 ```
 
+## 原理
+
+1. STDIO 是基于标准输入\输出流的方式， 需要在MCP 客户端安装一个包（可以是jar包、python包、npm包等..）. 它是“客户端”的MCP Server。
+
+   - 首先SpringAi底层会读取到mcp-servers-config.json的信息
+   - 然后执行命令（mcp-servers-config.json文件中就是一堆shell命令）
+   - Java中有一个ProcessBuilder对象用来执行命令，所以SpringAI底层读取到信息后就会通过这个对象执行命令
+
+   其实也能自己通过cmd执行命令
+
+   1. 运行jar -jar mcp-stdio-server.jar
+   2. 输入{"jsonrpc":"2.0","method":"tools/list","id":"3b3f3431-1","params":{}}
+   3. 输出tools列表
+
+   这就是标准输入输出流!    看到这里你应该知道， 为什么需要`-Dlogging.pattern.console=`  完全是为了清空控制台，才能读取信息!
+
+   在java中就是
+
+   1. 通过ProcessBuilder执行命令
+   2. 通过子线程轮询 process.getInputStream 获取输出流
+   3. 通过process.getOutputStream(); 进行写入流
+
+   所以整个过程是这样的：
+
+   启动程序--->读取mcpjson--->通过ProcessBuilder启动命令---> 写入初始化jsonrpc---->写入获取tools列表jsonrpc---->请求大模型（携带tools）---->写入请求外部tool的jsonrpc---->获取数据--->发送给大模型---->响应。
+
+2. SSE  是基于Http的方式进行通讯， 需要将MCP Server部署为一个web服务. 它是服务端的MCP Server
+
+## MCP鉴权(后面在深入,现在还不完善)
+
+在做MCP企业级方案落地时， 我们可能不想让没有权限的人访问MCP Server,  或者需要根据不同的用户返回不同的数据， 这里就涉及到MCP Server授权操作。
+
+那MCP Server有2种传输方式，  实现起来不一样：
+
+### STDIO
+
+这种方式在本地运行,**它 将MCP Server作为子进程启动**。 我们称为标准输入输出， 其实就是利用运行命令的方式写入和读取控制台的信息，以达到传输。  
+
+通常我们会配置一段json，比如百度地图MCP Server ：
+
+- 其中command和args代表运行的命令和参数。
+- 其实env中的节点BAIDU_MAP_API_KEY就是做授权的。
+
+如果你传入的BAIDU_MAP_API_KEY不对， 就没有使用权限。
+
+# 10.RAG
+
+检索增强生成(Retrieval-augmented Generation)
+
+对于基础大模型来说， 他只具备通用信息，他的参数都是拿公网进行训练，并且有一定的时间延迟，  无法得知一些具体业务数据和实时数据， 这些数据往往在各种文件中（比如txt、word、html、数据库...）
+
+虽然function-call、SystemMessage可以用来解决一部分问题
+
+但是它只能少量，并且针对的场景不一样
+
+如果你要提供大量的业务领域信息，  就需要给他外接一个知识库.
+
+说白了就是给大模型补充一些当前业务特有的数据.
+
+## 向量
+
+对于几个词语来说人可以轻松知道它们的相似性,对于机器来说就要依赖于向量了.向量常用来作相似性检索,比如语义的一维向量,语义相似的词会分布在一起.但是对于更复杂的对象,比如小狗就要用更多的维度来提取特征,形成一个多维度向量.比如,一只棕色的大型金毛可以表示为一个多维向量[棕色 大型 金毛犬]
+
+如果需要检索见过更加精准， 我们肯定还需要更多维度的向量， 组成更多维度的空间，在多维向量空间中，相似性检索变得更加复杂。我们需要使用一些算法，如余弦相似度或欧几里得距离，来计算向量之间的相似性。**向量数据库**会帮我实现。
+
+#### 文本向量化
+
+通过向量模型即可向量化,  这里我们学到了一种新的模型， 叫“向量模型” 专门用来做文本向量化的。
+
+大语言模型不能做向量化， 所以需要单独找一个向量模型
+
+deepseek没有向量模型,阿里百炼默认模型为text-embedding-v1,也可以用ollama的向量模型
+
+o实现:
+
+1.引入配置(引入依赖省略)
+
+a. ollama配置
+
+```properties
+spring.ai.ollama.embedding.model= nomic-embed-text
+```
+
+b. 阿里百炼配置
+
+```properties
+spring.ai.dashscope.api-key=XXX
+spring.ai.dashscope.embedding.options.model:text-embedding-v4
+spring.ai.dashscope.embedding.options.dimensions=2048   # 设置向量长度,默认1024,但是有bug没法更改
+```
 
 
 
+2.测试代码
 
+```java
+@SpringBootTest
+public class EmbaddingTest {
 
+    @Test
+    public void testEmbadding(@Autowired OllamaEmbeddingModel ollamaEmbeddingModel) {
 
+        float[] embedded = ollamaEmbeddingModel.embed("你好");
+        System.out.println(embedded.length);
+        System.out.println(Arrays.toString(embedded));
+
+    }
+}
+
+```
+
+阿里注入类DashScopeEmbeddingModel
+
+## 向量数据库
+
+对于向量模型生成出来的向量，我们可以持久化到向量数据库，并且能利用向量数据库来计算两个向量之间的相似度，或者根据一个向量查找跟这个向量最相似的向量。
+
+这里只介绍两个
+
+- [Milvus Vector Store](https://docs.spring.io/spring-ai/reference/api/vectordbs/milvus.html) - The [Milvus](https://milvus.io/) vector store.
+
+- [SimpleVectorStore](https://github.com/spring-projects/spring-ai/blob/main/spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/SimpleVectorStore.java) - A simple implementation of persistent vector storage, good for educational purposes.
+
+第一个是一个性能好,市场占有率大的数据库,第二个是教学版的向量数据库

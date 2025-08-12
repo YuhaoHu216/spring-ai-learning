@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: spring-ai-rag-study
+
+  ai:
+    deepseek:
+      api-key: sk-1f9866c0333a477f97677faffd09ba47
+
+    dashscope:
+      api-key: sk-0e0722dfff9e47e99970a8242323af80
+      embedding:
+        options:
+          model: text-embedding-v4
+          dimensions: 2048
+
+
+    ollama:
+      #      base-url: http://localhost:11434
+      chat:
+        options:
+          #          model: deepseek-r1:1.5b
+          model: qwen3:4b
+
+logging:
+  level:
+    org:
+      springframework:
+        ai:
+          chat:
+            client:
+              advisor:
+                DEBUG
+
