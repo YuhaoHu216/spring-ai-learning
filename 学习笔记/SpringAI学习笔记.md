@@ -2795,7 +2795,7 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-parser
 
 https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-readers
 
-## 读取Text
+### 读取Text
 
 ```java
  @Test
@@ -2809,7 +2809,7 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-reader
     }
 ```
 
-## 读取markdown
+### 读取markdown
 
 ```xml
 <dependency>
@@ -2837,7 +2837,7 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-reader
 
 ```
 
-## 读取pdf
+### 读取pdf
 
 - `PagePdfDocumentReader`一页1个document
 - `ParagraphPdfDocumentReader` 按pdf目录分成一个个document
@@ -2891,7 +2891,7 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-reader
     }
 ```
 
-## B站
+### B站
 
 ```xml
 
@@ -2908,6 +2908,418 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-reader
                 "https://www.bilibili.com/video/BV1C5UxYuEc2/?spm_id_from=333.1387.upload.video_card.click&vd_source=fa810d8b8d6765676cb343ada918d6eb");
         List<Document> documents = bilibiliDocumentReader.get();
         System.out.println(documents);
+    }
+```
+
+##  [DocumentSplitter‌](https://docs.langchain4j.dev/tutorials/rag#document-splitter) 文档拆分器（转换器）
+
+由于文本读取过来后， 还需要分成一段一段的片段(分块chunk)， 分块是为了更好地拆分语义单元，这样在后面可以更精确地进行语义相似性检索，也可以避免LLM的Token限制。
+
+SpringAi就提供了一个文档拆分器：
+
+- [TextSplitter](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_textsplitter)    抽象类
+- [TokenTextSplitter](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_tokentextsplitter)   按token分隔
+
+```java
+ @Test
+    public void testTokenTextSplitter(@Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+
+        TokenTextSplitter splitter = new TokenTextSplitter(1000, 400, 10, 5000, true);
+        List<Document> apply = splitter.apply(documents);
+
+        apply.forEach(System.out::println);
+    }
+```
+
+1. `chunkSize` (默认值: 800)      100
+
+- - 每个文本块的目标大小，以token为单位
+
+2. `minChunkSizeChars` (默认值: 350)     建议小一点
+
+- - 如果块超过最小块字符数( 按照块的最后. ! ? \n  符号截取)
+  - 如果块没超过最小块字符数，  不会按照符号截取(保留原块）。
+
+3. `minChunkLengthToEmbed` (默认值: 5)  5
+
+- - 丢弃短于此长度的文本块(如果去掉\r\n， 只剩5个有效文本， 那就丢掉）
+
+4. `maxNumChunks` (默认值: 10000)
+
+- - 最多能分多少个块， 超过了就不管了
+
+5. `keepSeparator` (默认值: true)
+
+- - 是否在块中保留分隔符、换行符 \r\n
+
+注意:
+
+​	实际在分割的时候是宁大勿小的,过小会造成语义缺失
+
+​	而且分隔器本身是适用于英文标点的,要适应中文标点还要自定义分割器.
+
+### 自定义分割器
+
+支持中英文
+
+```java
+package com.xushu.springai.rag.ELT;
+
+ 
+
+public class ChineseTokenTextSplitter extends TextSplitter {
+
+	private static final int DEFAULT_CHUNK_SIZE = 800;
+
+	private static final int MIN_CHUNK_SIZE_CHARS = 350;
+
+	private static final int MIN_CHUNK_LENGTH_TO_EMBED = 5;
+
+	private static final int MAX_NUM_CHUNKS = 10000;
+
+	private static final boolean KEEP_SEPARATOR = true;
+
+	private final EncodingRegistry registry = Encodings.newLazyEncodingRegistry();
+
+	private final Encoding encoding = this.registry.getEncoding(EncodingType.CL100K_BASE);
+
+	// The target size of each text chunk in tokens
+	private final int chunkSize;
+
+	// The minimum size of each text chunk in characters
+	private final int minChunkSizeChars;
+
+	// Discard chunks shorter than this
+	private final int minChunkLengthToEmbed;
+
+	// The maximum number of chunks to generate from a text
+	private final int maxNumChunks;
+
+	private final boolean keepSeparator;
+
+	public ChineseTokenTextSplitter() {
+		this(DEFAULT_CHUNK_SIZE, MIN_CHUNK_SIZE_CHARS, MIN_CHUNK_LENGTH_TO_EMBED, MAX_NUM_CHUNKS, KEEP_SEPARATOR);
+	}
+
+	public ChineseTokenTextSplitter(boolean keepSeparator) {
+		this(DEFAULT_CHUNK_SIZE, MIN_CHUNK_SIZE_CHARS, MIN_CHUNK_LENGTH_TO_EMBED, MAX_NUM_CHUNKS, keepSeparator);
+	}
+
+	public ChineseTokenTextSplitter(int chunkSize, int minChunkSizeChars, int minChunkLengthToEmbed, int maxNumChunks,
+			boolean keepSeparator) {
+		this.chunkSize = chunkSize;
+		this.minChunkSizeChars = minChunkSizeChars;
+		this.minChunkLengthToEmbed = minChunkLengthToEmbed;
+		this.maxNumChunks = maxNumChunks;
+		this.keepSeparator = keepSeparator;
+	}
+
+	public static Builder builder() {
+		return new Builder();
+	}
+
+	@Override
+	protected List<String> splitText(String text) {
+		return doSplit(text, this.chunkSize);
+	}
+
+	protected List<String> doSplit(String text, int chunkSize) {
+		if (text == null || text.trim().isEmpty()) {
+			return new ArrayList<>();
+		}
+
+		List<Integer> tokens = getEncodedTokens(text);
+		List<String> chunks = new ArrayList<>();
+		int num_chunks = 0;
+		// maxNumChunks多能分多少个块， 超过了就不管了
+		while (!tokens.isEmpty() && num_chunks < this.maxNumChunks) {
+			// 按照chunkSize进行分隔
+			List<Integer> chunk = tokens.subList(0, Math.min(chunkSize, tokens.size()));
+			String chunkText = decodeTokens(chunk);
+
+			// Skip the chunk if it is empty or whitespace
+			if (chunkText.trim().isEmpty()) {
+				tokens = tokens.subList(chunk.size(), tokens.size());
+				continue;
+			}
+
+			// Find the last period or punctuation mark in the chunk
+			int lastPunctuation =
+					Math.max(chunkText.lastIndexOf('.'),
+					Math.max(chunkText.lastIndexOf('?'),
+					Math.max(chunkText.lastIndexOf('!'),
+					Math.max(chunkText.lastIndexOf('\n'),
+					Math.max(chunkText.lastIndexOf('。'),
+					Math.max(chunkText.lastIndexOf('？'),
+					chunkText.lastIndexOf('！')
+					))))));
+
+			// 按照句子截取之后长度 > minChunkSizeChars
+			if (lastPunctuation != -1 && lastPunctuation > this.minChunkSizeChars) {
+				// 保留按照句子截取之后的内容
+				chunkText = chunkText.substring(0, lastPunctuation + 1);
+			}
+			// 按照句子截取之后长度 < minChunkSizeChars 保留原块
+
+
+			// keepSeparator=true 替换/r/n   =false不管
+			String chunkTextToAppend = (this.keepSeparator) ? chunkText.trim()
+					: chunkText.replace(System.lineSeparator(), " ").trim();
+
+			// 替换/r/n之后的内容是不是<this.minChunkLengthToEmbed 忽略
+			if (chunkTextToAppend.length() > this.minChunkLengthToEmbed) {
+				chunks.add(chunkTextToAppend);
+			}
+
+			// Remove the tokens corresponding to the chunk text from the remaining tokens
+			tokens = tokens.subList(getEncodedTokens(chunkText).size(), tokens.size());
+
+			num_chunks++;
+		}
+
+		// Handle the remaining tokens
+		if (!tokens.isEmpty()) {
+			String remaining_text = decodeTokens(tokens).replace(System.lineSeparator(), " ").trim();
+			if (remaining_text.length() > this.minChunkLengthToEmbed) {
+				chunks.add(remaining_text);
+			}
+		}
+
+		return chunks;
+	}
+
+	private List<Integer> getEncodedTokens(String text) {
+		Assert.notNull(text, "Text must not be null");
+		return this.encoding.encode(text).boxed();
+	}
+
+	private String decodeTokens(List<Integer> tokens) {
+		Assert.notNull(tokens, "Tokens must not be null");
+		var tokensIntArray = new IntArrayList(tokens.size());
+		tokens.forEach(tokensIntArray::add);
+		return this.encoding.decode(tokensIntArray);
+	}
+
+	public static final class Builder {
+
+		private int chunkSize = DEFAULT_CHUNK_SIZE;
+
+		private int minChunkSizeChars = MIN_CHUNK_SIZE_CHARS;
+
+		private int minChunkLengthToEmbed = MIN_CHUNK_LENGTH_TO_EMBED;
+
+		private int maxNumChunks = MAX_NUM_CHUNKS;
+
+		private boolean keepSeparator = KEEP_SEPARATOR;
+
+		private Builder() {
+		}
+
+		public Builder withChunkSize(int chunkSize) {
+			this.chunkSize = chunkSize;
+			return this;
+		}
+
+		public Builder withMinChunkSizeChars(int minChunkSizeChars) {
+			this.minChunkSizeChars = minChunkSizeChars;
+			return this;
+		}
+
+		public Builder withMinChunkLengthToEmbed(int minChunkLengthToEmbed) {
+			this.minChunkLengthToEmbed = minChunkLengthToEmbed;
+			return this;
+		}
+
+		public Builder withMaxNumChunks(int maxNumChunks) {
+			this.maxNumChunks = maxNumChunks;
+			return this;
+		}
+
+		public Builder withKeepSeparator(boolean keepSeparator) {
+			this.keepSeparator = keepSeparator;
+			return this;
+		}
+
+		public ChineseTokenTextSplitter build() {
+			return new ChineseTokenTextSplitter(this.chunkSize, this.minChunkSizeChars, this.minChunkLengthToEmbed,
+					this.maxNumChunks, this.keepSeparator);
+		}
+
+	}
+
+}
+```
+
+### 分割经验
+
+**过细分块的潜在问题**
+
+1. ‌**语义割裂**‌： 破坏上下文连贯性，影响模型理解‌ 。
+2. ‌**计算成本增加**‌：分块过细会导致向量嵌入和检索次数增多，增加时间和算力开销‌。
+3. ‌**信息冗余与干扰**‌：碎片化的文本块可能引入无关内容，干扰检索结果的质量，降低生成答案的准确性‌。
+
+**分块过大的弊端**
+
+1. ‌**信息丢失风险**‌：过大的文本块可能超出嵌入模型的输入限制，导致关键信息未被有效编码‌。
+2. ‌**检索精度下降**‌：大块内容可能包含多主题混合，与用户查询的相关性降低，影响模型反馈效果‌。
+
+| ‌**场景**‌    | ‌**分块策略**‌                       | ‌**参数参考**‌     |
+| ----------- | ---------------------------------- | ---------------- |
+| 微博/短文本 | 句子级分块，保留完整语义           | 每块100-200字符‌  |
+| 学术论文    | 段落级分块，叠加10%重叠            | 每块300-500字符‌  |
+| 法律合同    | 条款级分块，严格按条款分隔         | 每块200-400字符‌  |
+| 长篇小说    | 章节级分块，过长段落递归拆分为段落 | 每块500-1000字符‌ |
+
+ 不要过分指望按照文本主题进行分隔，  因为实战中的资料太多而且没有规律，  根本没办法保证每个chunk是一个完整的主题内容， 哪怕人为干预也很难。  所以实战中往往需要结合资料来决定分割器，大多数情况就是按token数分， 因为没有完美的， 还可以加入人工干预,或者大模型分隔。
+
+### 五种分块策略
+
+1.固定大小分块
+
+生成块的最直观和直接的方法是根据预定义的字符、单词或标记数量将文本分成统一的段。由于直接分割会破坏语义流，因此建议在两个连续的块之间保持一些重叠。这很容易实现。而且，由于所有块的大小相同，它简化了批处理。但有一个大问题。这通常会打断句子（或想法）。因此，重要的信息很可能会分散到不同的块之间。
+
+2.语义分块
+
+- 据句子、段落或主题部分等有意义的单位对文档进行细分。
+- 接下来，为每个片段创建嵌入。
+- 假设我从第一个片段及其嵌入开始。
+
+- - 如果第一个段的嵌入与第二个段的嵌入具有较高的余弦相似度，则这两个段形成一个块。
+  - 这种情况一直持续到余弦相似度显著下降。
+  - 一旦发生这种情况，我们就开始新的部分并重复。
+
+与固定大小的块不同，这保持了语言的自然流畅并保留了完整的想法。由于每个块都更加丰富，它提高了检索准确性，进而使 LLM 产生更加连贯和相关的响应。一个小问题是，它依赖于一个阈值来确定余弦相似度是否显著下降，而这个阈值在不同文档之间可能会有所不同。
+
+3.递归分块
+
+首先，根据固有分隔符（如段落或章节）进行分块。接下来，如果每个块的大小超出了预定义的块大小限制，则将其拆分成更小的块。但是，如果块符合块大小限制，则不再进行进一步拆分。与固定大小的块不同，这种方法还保持了语言的自然流畅性并保留了完整的想法。然而，在实施和计算复杂性方面存在一些额外的开销。
+
+4.基于文档结构的分块
+
+它利用文档的固有结构（如标题、章节或段落）来定义块边界。这样，它就通过与文档的逻辑部分对齐来保持结构完整性。也就是说，这种方法假设文档具有清晰的结构，但事实可能并非如此。此外，块的长度可能会有所不同，可能会超出模型令牌的限制。您可以尝试使用递归拆分进行合并。
+
+5.基于LLM的分块
+
+可以提示 LLM 生成语义上孤立且有意义的块。显然，这种方法将确保较高的语义准确性，因为 LLM 可以理解超越简单启发式方法（用于上述四种方法）的上下文和含义。唯一的问题是，它是这里讨论的所有五种技术中计算要求最高的分块技术。此外，由于 LLM 通常具有有限的上下文窗口，因此需要注意这一点。
+
+**提醒:**
+
+每种技术都有其自身的优势和劣势。我观察到语义分块在很多情况下效果很好，但同样，您需要进行测试。
+
+选择将在很大程度上取决于内容的性质、嵌入模型的功能、计算资源等。我们很快就会对这些策略进行实际演示。
+
+同时，如果您错过了，昨天我们讨论了构建依赖于成对内容相似性的强大 NLP 系统的技术（RAG 就是其中之一）。
+
+### 更多的分割器(转化器)
+
+#### ContentFormatTransformer
+
+检索到的内容最终会发给大模型，  由该组件决定发送到模型的RAG内容
+
+```java
+	private static final String DEFAULT_TEXT_TEMPLATE = String.format("%s\n\n%s", TEMPLATE_METADATA_STRING_PLACEHOLDER,
+			TEMPLATE_CONTENT_PLACEHOLDER);
+```
+
+即：假设：
+
+- 文本内容：`**"The World is Big and Salvation Lurks Around the Corner"**`
+- 元数据：`**Map.of("fileName", "xushu.pdf")**`
+
+最终发送给大模型的格式化内容是：
+
+``` Plain Text
+source: xushu.pdf
+  
+The World is Big and Salvation Lurks Around the Corner
+```
+
+很少会去改， 了解即可
+
+#### KeywordMetadataEnriching
+
+使用生成式AI模型从文档内容中提取关键词并将其添加为元数据,为文档添加关键词标签，提升检索精度
+
+```
+new KeywordMetadataEnricher(chatModel, 5);
+```
+
+1. chatModel 需要提取关键字的模型
+2. 关键字数量
+
+```java
+ @Test
+    public void testKeywordMetadataEnricher(
+            @Autowired DashScopeChatModel chatModel,
+            @Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+
+        ChineseTokenTextSplitter splitter = new ChineseTokenTextSplitter();
+        List<Document> apply = splitter.apply(documents);
+    
+            KeywordMetadataEnricher enricher = new KeywordMetadataEnricher(chatModel, 5);
+            apply=  enricher.apply(apply);
+
+        for (Document document : apply) {
+            System.out.println(document.getText());
+            System.out.println(document.getText().length());
+        }
+        apply.forEach(System.out::println);
+    }
+
+```
+
+**作用**：
+帮助做元数据过滤。    并不参数向量数据库的相似性检索
+
+**问题**：
+
+KeywordMetadataEnriching 生成出来的关键字无法进行元数据过滤
+
+在SpringAi1.0.1 中已支持KeywordMetadataEnriching 自定义模版：
+
+- Enhanced KeywordMetadataEnricher with custom template functionality to provide more flexible metadata enrichment capabilities [2082a59](https://github.com/spring-projects/spring-ai/commit/2082a594a40b6552b57cdbc51cae7c2112efd0f9)
+
+#### SummaryMetadataEnricher
+
+使用生成式AI模型为文档创建摘要并将其添加为元数据。它可以为当前文档以及相邻文档（前一个和后一个）生成摘要，以提供更丰富的上下文信息 。
+
+
+
+场景： 有顺序关联的文档，比如西游记小说的RAG，‘三打白骨精的故事以及后续剧情’。
+
+- **技术文档**：前后章节有依赖关系
+- **教程内容**：步骤之间有逻辑顺序
+- **法律文档**：条款之间有关联性
+- **学术论文**：章节间有逻辑递进
+
+```java
+ @Test
+    public void testSummaryMetadataEnricher(
+            @Autowired DashScopeChatModel chatModel,
+            @Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+
+        ChineseTokenTextSplitter splitter = new ChineseTokenTextSplitter();
+        List<Document> apply = splitter.apply(documents);
+
+        SummaryMetadataEnricher enricher = new SummaryMetadataEnricher(chatModel,
+                List.of(SummaryMetadataEnricher.SummaryType.PREVIOUS,
+                        SummaryMetadataEnricher.SummaryType.CURRENT,
+                        SummaryMetadataEnricher.SummaryType.NEXT));
+
+
+        apply = enricher.apply(apply);
     }
 ```
 
