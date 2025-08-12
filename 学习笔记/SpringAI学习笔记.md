@@ -2845,7 +2845,7 @@ https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-reader
 ```xml
   <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-markdown-document-reader</artifactId>
+            <artifactId>spring-ai-pdf-document-reader</artifactId>
         </dependency>
 ```
 
