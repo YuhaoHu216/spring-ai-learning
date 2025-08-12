@@ -2760,5 +2760,154 @@ public class SimpleVectorStoreTest {
 }
 ```
 
-## 文本阅读器
+# ELT
+
+**Extract–Transform–Load**（提取–转换–加载）流程框架
+
+在之前，我们主要完成了数据检索阶段，  但是完整的RAG流程还需要有emedding阶段， 即：
+
+提取（读取）、转换（分隔）和加载（写入）
+
+##  [Document Loaders](https://docs.langchain4j.dev/category/document-loaders) 文档读取器
+
+SpringAI提供了下列文档阅读器
+
+- [JSON](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_json)
+- [文本](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_text)
+- [HTML（JSoup）](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_html_jsoup)
+- [Markdown](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_markdown)
+- [PDF页面](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_pdf_page)
+- [PDF段落](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_pdf_paragraph)
+- [Tika（DOCX、PPTX、HTML……）](https://docs.spring.io/spring-ai/reference/api/etl-pipeline.html#_tika_docx_pptx_html)
+
+Alibaba ai也提供了很多阅读器
+
+https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-parsers
+
+- **document-parser-apache-pdfbox**：用于解析 PDF 格式文档。
+- **document-parser-bshtml**：用于解析基于 BSHTML 格式的文档。
+- **document-parser-pdf-tables**：专门用于从 PDF 文档中提取表格数据。
+- **document-parser-bibtex**：用于解析 BibTeX 格式的参考文献数据。
+- **document-parser-markdown**：用于解析 Markdown 格式的文档。
+- **document-parser-tika**：一个多功能文档解析器，支持多种文档格式。
+
+以及**网络来源**文档读取器：
+
+https://github.com/alibaba/spring-ai-alibaba/tree/main/community/document-readers
+
+## 读取Text
+
+```java
+ @Test
+    public void testReaderText(@Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        TextReader textReader = new TextReader(resource);
+        List<Document> documents = textReader.read();
+
+        for (Document document : documents) {
+            System.out.println(document.getText());
+        }
+    }
+```
+
+## 读取markdown
+
+```xml
+<dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-markdown-document-reader</artifactId>
+        </dependency>
+```
+
+```java
+@Test
+    public void testReaderMD(@Value("classpath:rag/9_横店影视股份有限公司_0.md") Resource resource) {
+        MarkdownDocumentReaderConfig config = MarkdownDocumentReaderConfig.builder()
+                .withHorizontalRuleCreateDocument(true)     // 分割线创建新document
+                .withIncludeCodeBlock(false)                // 代码创建新document
+                .withIncludeBlockquote(false)               // 引用创建新document
+                .withAdditionalMetadata("filename", resource.getFilename())    // 每个document添加的元数据
+                .build();
+
+        MarkdownDocumentReader markdownDocumentReader = new MarkdownDocumentReader(resource, config);
+        List<Document> documents = markdownDocumentReader.read();
+        for (Document document : documents) {
+            System.out.println(document.getText());
+        }
+    }
+
+```
+
+## 读取pdf
+
+- `PagePdfDocumentReader`一页1个document
+- `ParagraphPdfDocumentReader` 按pdf目录分成一个个document
+
+```xml
+  <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-markdown-document-reader</artifactId>
+        </dependency>
+```
+
+```java
+
+    @Test
+    public void testReaderPdf(@Value("classpath:rag/平安银行2023年半年度报告摘要.pdf") Resource resource) {
+
+        PagePdfDocumentReader pdfReader = new PagePdfDocumentReader(resource,
+                PdfDocumentReaderConfig.builder()
+                        .withPageTopMargin(0)
+                        .withPageExtractedTextFormatter(ExtractedTextFormatter.builder()
+                                .withNumberOfTopTextLinesToDelete(0)
+                                .build())
+                        .withPagesPerDocument(1)
+                        .build());
+
+        List<Document> documents = pdfReader.read();
+        for (Document document : documents) {
+            System.out.println(document.getText());
+        }
+    }
+
+
+    // 必需要带目录，  按pdf的目录分document
+    @Test
+    public void testReaderParagraphPdf(@Value("classpath:rag/平安银行2023年半年度报告.pdf") Resource resource) {
+        ParagraphPdfDocumentReader pdfReader = new ParagraphPdfDocumentReader(resource,
+                PdfDocumentReaderConfig.builder()
+                        // 不同的PDF生成工具可能使用不同的坐标系 ， 如果内容识别有问题， 可以设置该属性为true
+                        .withReversedParagraphPosition(true)
+                       .withPageTopMargin(0)       // 上边距
+                        .withPageExtractedTextFormatter(ExtractedTextFormatter.builder()
+                                // 从页面文本中删除前 N 行
+                                .withNumberOfTopTextLinesToDelete(0)
+                                .build())
+                        .build());
+
+        List<Document> documents = pdfReader.read();
+        for (Document document : documents) {
+            System.out.println(document.getText());
+        }
+    }
+```
+
+## B站
+
+```xml
+
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-starter-document-reader-bilibili</artifactId>
+        </dependency>
+```
+
+```java
+    @Test
+    void bilibiliDocumentReaderTest() {
+        BilibiliDocumentReader bilibiliDocumentReader = new BilibiliDocumentReader(
+                "https://www.bilibili.com/video/BV1C5UxYuEc2/?spm_id_from=333.1387.upload.video_card.click&vd_source=fa810d8b8d6765676cb343ada918d6eb");
+        List<Document> documents = bilibiliDocumentReader.get();
+        System.out.println(documents);
+    }
+```
 
