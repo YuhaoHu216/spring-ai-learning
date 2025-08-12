@@ -17,8 +17,8 @@
     <modules>
         <module>01more-model-structured-agent</module>
         <module>02tools</module>
-        <module>flight-booking</module>
-        <module>ScoreUserStdio</module>
+        <module>03flight-booking</module>
+        <module>04ScoreUserStdio</module>
         <module>05ScoreUserSSE</module>
     </modules>
     <properties>

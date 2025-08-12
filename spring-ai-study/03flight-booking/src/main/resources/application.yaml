@@ -28,12 +28,17 @@
     mcp:
       client:
         request-timeout: 300000
+        enabled: true
+        name: my-mcp-client
+        version: 1.0.0
+        type: ASYNC  # or SYNC
+
 #        stdio:
 #          servers-configuration: classpath:/mcp/mcp-servers-config.json
         sse:
           connections:
             ScoreUserSSE:
-              url: http://localhost:8088
+              url: http://localhost:8088/mcp/messages
 
 
  logging:

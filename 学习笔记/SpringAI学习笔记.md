@@ -2426,7 +2426,7 @@ logging:
 
 ## SSE
 
-和STDIO基本一样，只要改些依赖配置
+和STDIO基本一样，只要改些依赖配置(不知道为什么客户端的url会自动加/sse导致打不到服务端)
 
 1.引入依赖(需要网络的依赖了)
 
@@ -2459,6 +2459,26 @@ spring:
       api-key: sk-1f9866c0333a477f97677faffd09ba47
 server:
   port: 8088
+```
+
+3.启动这个服务就能从其他服务获取到了
+
+4.客户端(这里是智能航空助手)修改配置
+
+```yaml
+spring:
+  ai:
+    mcp:
+      client:
+        enabled: true
+        name: my-mcp-client
+        version: 1.0.0
+        request-timeout: 30s
+        type: ASYNC  # or SYNC
+        sse:
+          connections:
+            server1:
+              url: http://localhost:8088
 ```
 
 

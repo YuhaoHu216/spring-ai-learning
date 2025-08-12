@@ -5,6 +5,9 @@ spring:
       server:
         name: score-user-stdio
         version: 0.0.1
+        type: SYNC
+        sse-message-endpoint: /mcp/messages/sse
+
 
     dashscope:
       api-key: sk-0e0722dfff9e47e99970a8242323af80
