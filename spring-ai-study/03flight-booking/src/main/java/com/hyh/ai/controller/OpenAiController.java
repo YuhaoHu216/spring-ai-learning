@@ -4,9 +4,12 @@ import com.hyh.ai.services.ToolsService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
+import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,11 +31,13 @@ import java.time.LocalDateTime;
 public class OpenAiController  {
 
     private final ChatClient chatClient;
+    private final VectorStore vectorStore;
+
     public OpenAiController(DeepSeekChatModel deepSeekChatModel,
                             ChatMemory chatMemory,
                             ToolsService toolsService,
-                            ToolCallbackProvider toolCallbackProvider
-                            ) {
+                            ToolCallbackProvider toolCallbackProvider,
+                            VectorStore vectorStore) {
         this.chatClient = ChatClient.builder(deepSeekChatModel)
                 .defaultSystem("""
                         ## 你是“古月”航空公司的客户聊天支持代理。请以友好、乐于助人且愉快的方式来回复。
@@ -48,6 +53,7 @@ public class OpenAiController  {
                 .defaultTools(toolsService)
                 .defaultToolCallbacks(toolCallbackProvider)
                 .build();
+        this.vectorStore = vectorStore;
     }
 
 
@@ -59,6 +65,12 @@ public class OpenAiController  {
         return chatClient.prompt()
                 .user(message)
                 .system(p -> p.param("current_time", LocalDate.now()))
+                .advisors(QuestionAnswerAdvisor.builder(vectorStore)
+                        .searchRequest(SearchRequest.builder()
+                                .topK(5)
+                                .similarityThreshold(0.3)
+                                .build())
+                        .build())
                 .stream()
                 .content()
                 .concatWith(Flux.just("[complete]")); // 在流末尾推送 complete;

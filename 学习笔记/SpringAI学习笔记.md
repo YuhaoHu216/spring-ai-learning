@@ -3484,5 +3484,53 @@ public class RerankTest {
 }
 ```
 
+## Rag和智能航空助手结合
 
+1.引入依赖
+
+```xml
+ <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-advisors-vector-store</artifactId>
+        </dependency>
+
+```
+
+2.新建配置类
+
+```java
+@Configuration
+public class RagConfig {
+    @Bean
+    public VectorStore vectorStore(EmbeddingModel embeddingModel){
+        return SimpleVectorStore.builder(embeddingModel).build();
+    }
+}
+```
+
+3.给启动类加上一个bean
+
+```java
+@Bean
+CommandLineRunner ingestTermOfServiceToVectorStore(EmbeddingModel embeddingModel, VectorStore vectorStore,
+                                                   @Value("classpath:rag/terms-of-service.txt") Resource termsOfServiceDocs) {
+
+    return args -> { 
+        vectorStore.write(                                  // 3.写入
+            new TokenTextSplitter().transform(          // 2.转换
+                new TextReader(termsOfServiceDocs).read())  // 1.读取
+        );
+
+    };
+}
+```
+
+4.配置advisor
+
+```java
+ .defaultAdvisors(
+                        new PromptChatMemoryAdvisor(chatMemory),
+    						new QuestionAnswerAdvisor(vectorStore, SearchRequest.defaults()), // RAG
+                        new LoggingAdvisor())
+```
 

@@ -35,10 +35,10 @@
 
 #        stdio:
 #          servers-configuration: classpath:/mcp/mcp-servers-config.json
-        sse:
-          connections:
-            ScoreUserSSE:
-              url: http://localhost:8088/mcp/messages
+#        sse:
+#          connections:
+#            ScoreUserSSE:
+#              url: http://localhost:8088/mcp/messages
 
 
  logging:
