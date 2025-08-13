@@ -21,6 +21,7 @@
         <module>04ScoreUserStdio</module>
         <module>05ScoreUserSSE</module>
         <module>06Rag</module>
+        <module>07observability-ai-project</module>
     </modules>
     <properties>
         <java.version>17</java.version>
@@ -38,15 +39,6 @@
             <scope>test</scope>
         </dependency>
 
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-deepseek</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.alibaba.cloud.ai</groupId>
-            <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>
-        </dependency>
 
 <!--        文生视频-->
         <dependency>
@@ -55,10 +47,7 @@
             <version>2.21.1</version>
         </dependency>
 
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-ollama</artifactId>
-        </dependency>
+
 
         <dependency>
             <groupId>org.springframework.ai</groupId>
