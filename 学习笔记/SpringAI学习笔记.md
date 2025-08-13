@@ -2760,7 +2760,7 @@ public class SimpleVectorStoreTest {
 }
 ```
 
-# ELT
+# 11.ELT
 
 **Extract–Transform–Load**（提取–转换–加载）流程框架
 
@@ -3324,4 +3324,165 @@ KeywordMetadataEnriching 生成出来的关键字无法进行元数据过滤
         apply = enricher.apply(apply);
     }
 ```
+
+### 文本向量化完整流程
+
+```java
+
+    @Test
+    public void testRag(
+            @Autowired VectorStore vectorStore,
+            @Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        // 1. 读取
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+        // 2.分隔
+        ChineseTokenTextSplitter splitter = new ChineseTokenTextSplitter(100);
+        List<Document> apply = splitter.apply(documents);
+        // 3. 向量化+写入
+        vectorStore.write(apply);
+
+        // 3. 相似性查询
+        SearchRequest searchRequest = SearchRequest
+                .builder().query("退费需要多少费用")
+                .topK(5)
+                .similarityThreshold(0.3)
+                .build();
+        List<Document> results = vectorStore.similaritySearch(searchRequest);
+
+        // 4.输出
+        System.out.println(results);
+    }
+```
+
+### 与ChatClient结合
+
+```java
+@Test
+    public void testRagToLLM(
+            @Autowired VectorStore vectorStore,
+            @Autowired DashScopeChatModel chatModel,
+            @Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+
+        ChineseTokenTextSplitter splitter = new ChineseTokenTextSplitter(100);
+        List<Document> apply = splitter.apply(documents);
+
+        vectorStore.write(apply);
+
+        // 3. 相似性查询  
+        ChatClient chatClient = ChatClient.builder(chatModel)
+                .build();
+
+        String message="退费需要多少费用?";
+        String content = chatClient.prompt().user(message)
+                .advisors(
+                        new SimpleLoggerAdvisor(),
+                        QuestionAnswerAdvisor.builder(vectorStore)
+                                .searchRequest(
+                                        SearchRequest
+                                                .builder().query(message)
+                                                .topK(5)
+                                                .similarityThreshold(0.3)
+                                                .build())
+                                .build()
+                ).call().content();
+
+        System.out.println(content);
+    }
+```
+
+# 12.提升检索精度-Rerank(重排序)
+
+传统的向量检索存在几个关键问题：
+
+- **语义相似度的局限性**：向量检索主要基于余弦相似度等数学计算，但相似的向量表示不一定意味着内容一定绝对相关。单纯的向量相似度无法充分理解查询的真实意图和上下文。
+
+- **排序质量不佳**：初始检索的排序往往不是最优的，可能将不太相关的文档排在前面，尤其性能差的向量模型更为明显。
+
+- **上下文理解缺失**：传统检索（完全依赖向量数据库和向量模型）缺乏对查询和文档完整上下文的深度理解，容易出现语义漂移问题。
+
+重排序优化:
+
+- **二阶段优化架构**：rerank 采用"粗排+精排"的两阶段架构。第一阶段快速检索大量候选文档，第二阶段使用专门的重排序模型进行精确评分。
+
+- **专业化模型**：重排序模型（如 `gte-rerank-hybrid`）专门针对文档相关性评估进行训练，能够更准确地计算查询与文档的语义匹配度。
+
+- **分数阈值过滤**：通过设置最小分数阈值，可以过滤掉低质量的文档，确保只有高相关性的内容被保留。在实现中可以看到这个过滤逻辑：  
+
+- **动态参数调整**：支持根据实际效果动态调整 `topN` 等参数，优化最终返回的文档数量和质量。
+
+## 使用
+
+为了更好的测试
+
+1. 这里用的事ollama一个性能较差的向量模型， 这样才能更好体现他瞎排的顺序
+2. 分隔的比较小new ChineseTokenTextSplitter(80,10,5,10000,true);为了有更多的document；
+3. 粗排需要设置数量较大的topk(建议200） ， 精排（默认topN5）
+
+```java
+@SpringBootTest
+public class RerankTest {
+
+    @BeforeEach
+    public void init(
+            @Autowired VectorStore vectorStore,
+            @Value("classpath:rag/terms-of-service.txt") Resource resource) {
+        // 读取
+        TextReader textReader = new TextReader(resource);
+        textReader.getCustomMetadata().put("filename", resource.getFilename());
+        List<Document> documents = textReader.read();
+
+
+        // 分隔
+        ChineseTokenTextSplitter splitter = new ChineseTokenTextSplitter(80,10,5,10000,true);
+        List<Document> apply = splitter.apply(documents);
+
+
+        // 存储向量（内部会自动向量化)
+        vectorStore.add(apply);
+    }
+
+    @TestConfiguration
+    static class TestConfig {
+
+        @Bean
+        public VectorStore vectorStore(OllamaEmbeddingModel embeddingModel) {
+            return SimpleVectorStore.builder(embeddingModel).build();
+        }
+    }
+
+
+    @Test
+    public void testRerank(
+            @Autowired DashScopeChatModel dashScopeChatModel,
+            @Autowired VectorStore vectorStore,
+            @Autowired DashScopeRerankModel rerankModel) {
+
+        ChatClient chatClient = ChatClient.builder(dashScopeChatModel)
+                .build();
+
+
+        RetrievalRerankAdvisor retrievalRerankAdvisor =
+                new RetrievalRerankAdvisor(vectorStore, rerankModel
+                        , SearchRequest.builder().topK(200).build());
+
+        String content = chatClient.prompt().user("退票费用")
+                .advisors(retrievalRerankAdvisor)
+                .call()
+                .content();
+
+
+        System.out.println(content);
+
+    }
+}
+```
+
+
 

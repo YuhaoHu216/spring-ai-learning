@@ -11,7 +11,7 @@ import org.springframework.util.Assert;
 import java.util.ArrayList;
 import java.util.List;
 
-class ChineseTokenTextSplitter extends TextSplitter {
+public class ChineseTokenTextSplitter extends TextSplitter {
 
     private static final int DEFAULT_CHUNK_SIZE = 800;
 
