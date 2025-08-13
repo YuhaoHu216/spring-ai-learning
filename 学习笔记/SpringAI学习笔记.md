@@ -2443,6 +2443,25 @@ logging:
         </dependency>
 ```
 
+上面的依赖会导致/sse,404引入下面的依赖不用自己配置
+
+```xml
+<!-- 服务端 -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-mcp-server-webflux-spring-boot-starter</artifactId>
+</dependency>
+
+<!-- 客户端 -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-mcp-client-webflux-spring-boot-starter</artifactId>
+</dependency>
+
+```
+
+
+
 2.配置(其中两API是因为父工程引入了依赖,不配置就会报错)
 
 ```yaml
